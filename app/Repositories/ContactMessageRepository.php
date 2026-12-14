@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Enums\UserRole;
 use App\Models\ContactMessage;
+use App\Models\User;
+use App\Notifications\NewContactMessageNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * Handles database operations for website contact messages.
@@ -37,7 +42,18 @@ class ContactMessageRepository
      */
     public function create(array $data): ContactMessage
     {
-        return ContactMessage::query()->create($data);
+        $message = ContactMessage::query()->create($data);
+
+        $owners = User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', UserRole::Owner->value))
+            ->get();
+
+        if ($owners->isNotEmpty()) {
+            Notification::send($owners, new NewContactMessageNotification($message));
+        }
+
+        return $message;
     }
 
     /**

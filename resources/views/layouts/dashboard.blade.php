@@ -159,6 +159,52 @@
                     </a>
 
                     @auth
+                        @php
+                            $unreadNotificationsCount = auth()->user()->unreadNotifications()->count();
+                            $badgeLabel = $unreadNotificationsCount > 9 ? '9+' : (string) $unreadNotificationsCount;
+                        @endphp
+                        <div class="dropdown" id="notificationsDropdownWrapper">
+                            <button
+                                class="btn-icon-surface position-relative"
+                                type="button"
+                                id="notificationsBellBtn"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside"
+                                aria-expanded="false"
+                                title="{{ __('ui.notifications.center_title') }}"
+                                aria-label="{{ __('ui.notifications.center_title') }}"
+                            >
+                                <i class="fa-regular fa-bell"></i>
+                                <span
+                                    id="notificationsBadge"
+                                    class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger {{ $unreadNotificationsCount === 0 ? 'd-none' : '' }}"
+                                    style="font-size: 0.65rem;"
+                                >{{ $badgeLabel }}</span>
+                            </button>
+
+                            <div class="dropdown-menu dropdown-menu-end p-0 shadow-lg border-0 overflow-hidden" aria-labelledby="notificationsBellBtn" style="width: min(360px, 92vw);">
+                                <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between gap-2">
+                                    <span class="fw-bold small">{{ __('ui.notifications.center_title') }}</span>
+                                    <button type="button" id="bellMarkAllReadBtn" class="btn btn-link btn-sm p-0 text-decoration-none small {{ $unreadNotificationsCount === 0 ? 'd-none' : '' }}">
+                                        {{ __('ui.notifications.mark_all_read') }}
+                                    </button>
+                                </div>
+
+                                <div id="bellNotificationsBody" class="overflow-auto" style="max-height: 340px;">
+                                    <div class="text-center py-4 small text-muted-brand">
+                                        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                                        {{ __('ui.notifications.loading') }}
+                                    </div>
+                                </div>
+
+                                <div class="px-3 py-2 border-top text-center">
+                                    <a href="{{ route('notifications.index') }}" class="small fw-semibold text-decoration-none">
+                                        {{ __('ui.notifications.view_all') }}
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="dropdown">
                             <button class="btn btn-sm btn-icon-surface w-auto px-2 gap-2 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="fa-solid fa-user-doctor text-brand-blue"></i>
@@ -209,6 +255,159 @@
             });
         </script>
     @endif
+
+    @auth
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var feedUrl = @json(route('notifications.feed'));
+                var markAllUrl = @json(route('notifications.mark-all-read'));
+                var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                var badgeEl = document.getElementById('notificationsBadge');
+                var bodyEl = document.getElementById('bellNotificationsBody');
+                var markAllBtn = document.getElementById('bellMarkAllReadBtn');
+                var bellBtn = document.getElementById('notificationsBellBtn');
+                var emptyText = @json(__('ui.notifications.empty_title'));
+                var errorText = @json(__('ui.notifications.load_error'));
+                var pollTimer = null;
+
+                function escapeText(value) {
+                    var div = document.createElement('div');
+                    div.textContent = value == null ? '' : String(value);
+                    return div.innerHTML;
+                }
+
+                function updateBadge(count, badgeText) {
+                    if (!badgeEl) {
+                        return;
+                    }
+                    if (count > 0) {
+                        badgeEl.textContent = badgeText;
+                        badgeEl.classList.remove('d-none');
+                        if (markAllBtn) {
+                            markAllBtn.classList.remove('d-none');
+                        }
+                    } else {
+                        badgeEl.textContent = '0';
+                        badgeEl.classList.add('d-none');
+                        if (markAllBtn) {
+                            markAllBtn.classList.add('d-none');
+                        }
+                    }
+                }
+
+                function renderItems(items) {
+                    if (!bodyEl) {
+                        return;
+                    }
+                    if (!Array.isArray(items) || items.length === 0) {
+                        bodyEl.innerHTML = '<div class="text-center py-4 px-3 small text-muted-brand"><i class="fa-regular fa-bell-slash d-block mb-2 fs-5"></i>' + escapeText(emptyText) + '</div>';
+                        return;
+                    }
+
+                    var html = '<div class="list-group list-group-flush">';
+                    items.forEach(function (item) {
+                        var unreadClass = item.is_read ? '' : 'bg-primary bg-opacity-10';
+                        var dotHtml = item.is_read ? '' : '<span class="rounded-circle bg-primary flex-shrink-0" style="width: 8px; height: 8px; margin-top: 6px;"></span>';
+                        html += '<a href="' + escapeText(item.show_url) + '" class="list-group-item list-group-item-action px-3 py-2 border-bottom ' + unreadClass + '">';
+                        html += '<div class="d-flex align-items-start gap-2">';
+                        html += '<span class="mt-1 ' + escapeText(item.color_class) + ' flex-shrink-0"><i class="fa-solid ' + escapeText(item.icon) + '"></i></span>';
+                        html += '<div class="flex-grow-1 min-w-0">';
+                        html += '<div class="d-flex align-items-center justify-content-between gap-2">';
+                        html += '<span class="fw-semibold small text-truncate">' + escapeText(item.title) + '</span>';
+                        html += dotHtml;
+                        html += '</div>';
+                        html += '<div class="small text-muted-brand text-truncate">' + escapeText(item.message) + '</div>';
+                        html += '<div class="text-muted-brand" style="font-size: 0.72rem;">' + escapeText(item.relative_time) + '</div>';
+                        html += '</div></div></a>';
+                    });
+                    html += '</div>';
+                    bodyEl.innerHTML = html;
+                }
+
+                function fetchFeed(renderList) {
+                    if (document.visibilityState !== 'visible') {
+                        return;
+                    }
+
+                    fetch(feedUrl, {
+                        method: 'GET',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json'
+                        }
+                    })
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Failed');
+                        }
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        updateBadge(data.unread_count || 0, data.badge_text || '0');
+                        if (renderList) {
+                            renderItems(data.items || []);
+                        }
+                    })
+                    .catch(function () {
+                        if (renderList && bodyEl) {
+                            bodyEl.innerHTML = '<div class="text-center py-4 px-3 small text-danger">' + escapeText(errorText) + '</div>';
+                        }
+                    });
+                }
+
+                if (bellBtn) {
+                    bellBtn.addEventListener('show.bs.dropdown', function () {
+                        fetchFeed(true);
+                    });
+                }
+
+                if (markAllBtn) {
+                    markAllBtn.addEventListener('click', function () {
+                        markAllBtn.disabled = true;
+                        fetch(markAllUrl, {
+                            method: 'PATCH',
+                            headers: {
+                                'X-CSRF-TOKEN': csrfToken,
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json'
+                            }
+                        })
+                        .then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('Failed');
+                            }
+                            return response.json();
+                        })
+                        .then(function () {
+                            fetchFeed(true);
+                        })
+                        .finally(function () {
+                            markAllBtn.disabled = false;
+                        });
+                    });
+                }
+
+                function startPolling() {
+                    if (pollTimer !== null) {
+                        clearInterval(pollTimer);
+                    }
+                    pollTimer = setInterval(function () {
+                        if (document.visibilityState === 'visible') {
+                            fetchFeed(false);
+                        }
+                    }, 60000);
+                }
+
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'visible') {
+                        fetchFeed(false);
+                    }
+                });
+
+                startPolling();
+            });
+        </script>
+    @endauth
 
     @stack('scripts')
 </body>
