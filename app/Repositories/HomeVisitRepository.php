@@ -4,16 +4,39 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Enums\UserRole;
 use App\Models\HomeVisit;
 use App\Models\Service;
+use App\Models\User;
+use App\Notifications\NewHomeVisitNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * Handles database operations for home blood-draw visits.
  */
 class HomeVisitRepository
 {
+    /**
+     * Build the base query for the home visits DataTable with optional filters.
+     */
+    public function queryForDataTable(?string $status = null, ?string $date = null): Builder
+    {
+        return HomeVisit::query()
+            ->with(['customer', 'staff', 'services'])
+            ->when(
+                filled($status),
+                fn (Builder $query): Builder => $query->where('status', $status)
+            )
+            ->when(
+                filled($date),
+                fn (Builder $query): Builder => $query->whereDate('scheduled_at', $date)
+            )
+            ->latest('scheduled_at');
+    }
+
     /**
      * Get paginated home visits with customer, staff, and services eager loaded.
      */
@@ -43,7 +66,7 @@ class HomeVisitRepository
      */
     public function create(array $data, array $serviceIds = []): HomeVisit
     {
-        return DB::transaction(function () use ($data, $serviceIds): HomeVisit {
+        $homeVisit = DB::transaction(function () use ($data, $serviceIds): HomeVisit {
             $homeVisit = HomeVisit::query()->create($data);
 
             if ($serviceIds !== []) {
@@ -52,6 +75,17 @@ class HomeVisitRepository
 
             return $homeVisit->load(['customer', 'staff', 'services']);
         });
+
+        $owners = User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', UserRole::Owner->value))
+            ->get();
+
+        if ($owners->isNotEmpty()) {
+            Notification::send($owners, new NewHomeVisitNotification($homeVisit));
+        }
+
+        return $homeVisit;
     }
 
     /**

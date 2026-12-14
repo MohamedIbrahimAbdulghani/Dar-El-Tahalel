@@ -35,10 +35,13 @@ class CustomerServiceAndHomeVisitTest extends TestCase
     }
 
     /**
-     * Verify customer CRUD and soft delete.
+     * Verify staff can view, create, and update customers, while only owner can delete.
      */
-    public function test_staff_can_manage_customers(): void
+    public function test_staff_can_manage_customers_except_delete(): void
     {
+        $owner = User::factory()->create();
+        $owner->assignRole(UserRole::Owner->value);
+
         $this->actingAs($this->staff)->get(route('customers.index'))->assertOk();
 
         $this->actingAs($this->staff)->post(route('customers.store'), [
@@ -57,16 +60,30 @@ class CustomerServiceAndHomeVisitTest extends TestCase
 
         $this->assertDatabaseHas('customers', ['id' => $customer->id, 'name' => 'Fatma M.']);
 
-        $this->actingAs($this->staff)->delete(route('customers.destroy', $customer))->assertRedirect(route('customers.index'));
+        $this->actingAs($this->staff)->delete(route('customers.destroy', $customer))->assertForbidden();
+
+        $this->actingAs($owner)->delete(route('customers.destroy', $customer))->assertRedirect(route('customers.index'));
         $this->assertSoftDeleted('customers', ['id' => $customer->id]);
     }
 
     /**
-     * Verify service CRUD and category indexing.
+     * Verify owner can manage services while staff can only view them.
      */
-    public function test_staff_can_manage_services(): void
+    public function test_owner_can_manage_services_and_staff_is_view_only(): void
     {
+        $owner = User::factory()->create();
+        $owner->assignRole(UserRole::Owner->value);
+
         $this->actingAs($this->staff)->post(route('services.store'), [
+            'category' => 'Biochemistry',
+            'name_ar' => 'سكر صائم',
+            'name_en' => 'Fasting Blood Sugar',
+            'code' => 'FBS-01',
+            'price' => 80.00,
+            'is_active' => '1',
+        ])->assertForbidden();
+
+        $this->actingAs($owner)->post(route('services.store'), [
             'category' => 'Biochemistry',
             'name_ar' => 'سكر صائم',
             'name_en' => 'Fasting Blood Sugar',
@@ -78,7 +95,19 @@ class CustomerServiceAndHomeVisitTest extends TestCase
         $service = Service::query()->where('code', 'FBS-01')->firstOrFail();
         $this->assertSame('Biochemistry', $service->category);
 
-        $this->actingAs($this->staff)->delete(route('services.destroy', $service))->assertRedirect(route('services.index'));
+        $this->actingAs($this->staff)->get(route('services.index'))->assertOk();
+        $this->actingAs($this->staff)->get(route('services.show', $service))->assertOk();
+        $this->actingAs($this->staff)->get(route('services.edit', $service))->assertForbidden();
+        $this->actingAs($this->staff)->put(route('services.update', $service), [
+            'category' => 'Biochemistry',
+            'name_ar' => 'سكر صائم',
+            'name_en' => 'Fasting Blood Sugar',
+            'code' => 'FBS-01',
+            'price' => 90.00,
+        ])->assertForbidden();
+        $this->actingAs($this->staff)->delete(route('services.destroy', $service))->assertForbidden();
+
+        $this->actingAs($owner)->delete(route('services.destroy', $service))->assertRedirect(route('services.index'));
         $this->assertDatabaseMissing('services', ['id' => $service->id]);
     }
 

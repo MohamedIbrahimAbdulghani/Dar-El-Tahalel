@@ -34,11 +34,16 @@ class CampaignAndContactMessageTest extends TestCase
     }
 
     /**
-     * Verify bulk message campaign CRUD.
+     * Verify only owner can manage bulk message campaigns.
      */
-    public function test_staff_can_manage_bulk_campaigns(): void
+    public function test_owner_can_manage_bulk_campaigns_while_staff_is_forbidden(): void
     {
-        $this->actingAs($this->staff)->post(route('campaigns.store'), [
+        $owner = User::factory()->create();
+        $owner->assignRole(UserRole::Owner->value);
+
+        $this->actingAs($this->staff)->get(route('campaigns.index'))->assertForbidden();
+
+        $this->actingAs($owner)->post(route('campaigns.store'), [
             'title' => 'Checkup Reminder',
             'message' => 'Book your annual lab checkup at Dar El-Tahalel.',
             'audience_type' => 'all_customers',
@@ -47,10 +52,10 @@ class CampaignAndContactMessageTest extends TestCase
         ])->assertRedirect(route('campaigns.index'));
 
         $campaign = Campaign::query()->where('title', 'Checkup Reminder')->firstOrFail();
-        $this->assertSame($this->staff->id, $campaign->created_by);
+        $this->assertSame($owner->id, $campaign->created_by);
         $this->assertSame(CampaignStatus::Draft, $campaign->status);
 
-        $this->actingAs($this->staff)->put(route('campaigns.update', $campaign), [
+        $this->actingAs($owner)->put(route('campaigns.update', $campaign), [
             'title' => 'Checkup Reminder Updated',
             'message' => 'Updated message',
             'audience_type' => 'all_customers',

@@ -55,65 +55,87 @@
                     <span>{{ __('ui.sidebar.dashboard') }}</span>
                 </a>
 
-                <div class="sidebar-section-label">{{ __('ui.sidebar.operations') }}</div>
-                <a href="{{ route('customers.index') }}" class="sidebar-link {{ request()->routeIs('customers.*') ? 'active' : '' }}">
-                    <i class="fa-solid fa-hospital-user fa-fw"></i>
-                    <span>{{ __('ui.sidebar.customers') }}</span>
-                </a>
-                <a href="{{ route('services.index') }}" class="sidebar-link {{ request()->routeIs('services.*') ? 'active' : '' }}">
-                    <i class="fa-solid fa-vial-circle-check fa-fw"></i>
-                    <span>{{ __('ui.sidebar.services') }}</span>
-                </a>
-                <a href="{{ route('home-visits.index') }}" class="sidebar-link {{ request()->routeIs('home-visits.*') ? 'active' : '' }}">
-                    <i class="fa-solid fa-house-medical fa-fw"></i>
-                    <span>{{ __('ui.sidebar.home_visits') }}</span>
-                </a>
-                <a href="{{ route('inventory-items.index') }}" class="sidebar-link {{ request()->routeIs('inventory-items.*') ? 'active' : '' }}">
-                    <i class="fa-solid fa-boxes-stacked fa-fw"></i>
-                    <span>{{ __('ui.sidebar.inventory_items') }}</span>
-                </a>
-                <a href="{{ route('stock-movements.index') }}" class="sidebar-link {{ request()->routeIs('stock-movements.*') ? 'active' : '' }}">
-                    <i class="fa-solid fa-arrows-rotate fa-fw"></i>
-                    <span>{{ __('ui.sidebar.stock_movements') }}</span>
-                </a>
-                <a href="{{ route('campaigns.index') }}" class="sidebar-link {{ request()->routeIs('campaigns.*') ? 'active' : '' }}">
-                    <i class="fa-solid fa-bullhorn fa-fw"></i>
-                    <span>{{ __('ui.sidebar.campaigns') }}</span>
-                </a>
-                @role('owner')
-                    <a href="{{ route('contact-messages.index') }}" class="sidebar-link {{ request()->routeIs('contact-messages.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-envelope-open-text fa-fw"></i>
-                        <span>{{ __('ui.sidebar.contact_messages') }}</span>
-                    </a>
-                @endrole
+                @canany(['customers.view', 'services.view', 'home-visits.view', 'inventory.view', 'campaigns.view', 'contact-messages.view'])
+                    <div class="sidebar-section-label">{{ __('ui.sidebar.operations') }}</div>
+                    @can('customers.view')
+                        <a href="{{ route('customers.index') }}" class="sidebar-link {{ request()->routeIs('customers.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-hospital-user fa-fw"></i>
+                            <span>{{ __('ui.sidebar.customers') }}</span>
+                        </a>
+                    @endcan
+                    @can('services.view')
+                        <a href="{{ route('services.index') }}" class="sidebar-link {{ request()->routeIs('services.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-vial-circle-check fa-fw"></i>
+                            <span>{{ __('ui.sidebar.services') }}</span>
+                        </a>
+                    @endcan
+                    @can('home-visits.view')
+                        <a href="{{ route('home-visits.index') }}" class="sidebar-link {{ request()->routeIs('home-visits.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-house-medical fa-fw"></i>
+                            <span>{{ __('ui.sidebar.home_visits') }}</span>
+                        </a>
+                    @endcan
+                    @can('inventory.view')
+                        <a href="{{ route('inventory-items.index') }}" class="sidebar-link {{ request()->routeIs('inventory-items.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-boxes-stacked fa-fw"></i>
+                            <span>{{ __('ui.sidebar.inventory_items') }}</span>
+                        </a>
+                        <a href="{{ route('stock-movements.index') }}" class="sidebar-link {{ request()->routeIs('stock-movements.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-arrows-rotate fa-fw"></i>
+                            <span>{{ __('ui.sidebar.stock_movements') }}</span>
+                        </a>
+                    @endcan
+                    @can('campaigns.view')
+                        <a href="{{ route('campaigns.index') }}" class="sidebar-link {{ request()->routeIs('campaigns.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-bullhorn fa-fw"></i>
+                            <span>{{ __('ui.sidebar.campaigns') }}</span>
+                        </a>
+                    @endcan
+                    @can('contact-messages.view')
+                        <a href="{{ route('contact-messages.index') }}" class="sidebar-link {{ request()->routeIs('contact-messages.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-envelope-open-text fa-fw"></i>
+                            <span>{{ __('ui.sidebar.contact_messages') }}</span>
+                        </a>
+                    @endcan
+                @endcanany
 
-                @hasanyrole('owner|accountant')
+                @canany(['suppliers.view', 'supplier-purchases.view', 'transactions.view'])
                     <div class="sidebar-section-label">{{ __('ui.sidebar.finance') }}</div>
-                    <a href="{{ route('suppliers.index') }}" class="sidebar-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-truck-medical fa-fw"></i>
-                        <span>{{ __('ui.sidebar.suppliers') }}</span>
-                    </a>
-                    <a href="{{ route('supplier-purchases.index') }}" class="sidebar-link {{ request()->routeIs('supplier-purchases.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-file-invoice-dollar fa-fw"></i>
-                        <span>{{ __('ui.sidebar.supplier_purchases') }}</span>
-                    </a>
-                    <a href="{{ route('transactions.index') }}" class="sidebar-link {{ request()->routeIs('transactions.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-coins fa-fw"></i>
-                        <span>{{ __('ui.sidebar.transactions') }}</span>
-                    </a>
-                @endhasanyrole
+                    @can('suppliers.view')
+                        <a href="{{ route('suppliers.index') }}" class="sidebar-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-truck-medical fa-fw"></i>
+                            <span>{{ __('ui.sidebar.suppliers') }}</span>
+                        </a>
+                    @endcan
+                    @can('supplier-purchases.view')
+                        <a href="{{ route('supplier-purchases.index') }}" class="sidebar-link {{ request()->routeIs('supplier-purchases.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-file-invoice-dollar fa-fw"></i>
+                            <span>{{ __('ui.sidebar.supplier_purchases') }}</span>
+                        </a>
+                    @endcan
+                    @can('transactions.view')
+                        <a href="{{ route('transactions.index') }}" class="sidebar-link {{ request()->routeIs('transactions.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-coins fa-fw"></i>
+                            <span>{{ __('ui.sidebar.transactions') }}</span>
+                        </a>
+                    @endcan
+                @endcanany
 
-                @role('owner')
+                @canany(['users.view', 'settings.view'])
                     <div class="sidebar-section-label">{{ __('ui.sidebar.administration') }}</div>
-                    <a href="{{ route('users.index') }}" class="sidebar-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-users-gear fa-fw"></i>
-                        <span>{{ __('ui.sidebar.users') }}</span>
-                    </a>
-                    <a href="{{ route('settings.index') }}" class="sidebar-link {{ request()->routeIs('settings.*') ? 'active' : '' }}">
-                        <i class="fa-solid fa-sliders fa-fw"></i>
-                        <span>{{ __('ui.sidebar.settings') }}</span>
-                    </a>
-                @endrole
+                    @can('users.view')
+                        <a href="{{ route('users.index') }}" class="sidebar-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-users-gear fa-fw"></i>
+                            <span>{{ __('ui.sidebar.users') }}</span>
+                        </a>
+                    @endcan
+                    @can('settings.view')
+                        <a href="{{ route('settings.index') }}" class="sidebar-link {{ request()->routeIs('settings.*') ? 'active' : '' }}">
+                            <i class="fa-solid fa-sliders fa-fw"></i>
+                            <span>{{ __('ui.sidebar.settings') }}</span>
+                        </a>
+                    @endcan
+                @endcanany
             </div>
         </aside>
 

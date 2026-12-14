@@ -315,38 +315,21 @@
     {{-- Non-Owner Module Shortcuts --}}
     @php
         $modules = [
-            ['route' => 'customers.index', 'icon' => 'fa-hospital-user', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.customers')],
-            ['route' => 'services.index', 'icon' => 'fa-vial-circle-check', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.services')],
-            ['route' => 'home-visits.index', 'icon' => 'fa-house-medical', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.home_visits')],
-            ['route' => 'inventory-items.index', 'icon' => 'fa-boxes-stacked', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.inventory_items')],
-            ['route' => 'stock-movements.index', 'icon' => 'fa-arrows-rotate', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.stock_movements')],
-            ['route' => 'campaigns.index', 'icon' => 'fa-bullhorn', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.campaigns')],
+            ['permission' => 'customers.view', 'route' => 'customers.index', 'icon' => 'fa-hospital-user', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.customers')],
+            ['permission' => 'services.view', 'route' => 'services.index', 'icon' => 'fa-vial-circle-check', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.services')],
+            ['permission' => 'home-visits.view', 'route' => 'home-visits.index', 'icon' => 'fa-house-medical', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.home_visits')],
+            ['permission' => 'inventory.view', 'route' => 'inventory-items.index', 'icon' => 'fa-boxes-stacked', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.inventory_items')],
+            ['permission' => 'inventory.view', 'route' => 'stock-movements.index', 'icon' => 'fa-arrows-rotate', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.stock_movements')],
+            ['permission' => 'campaigns.view', 'route' => 'campaigns.index', 'icon' => 'fa-bullhorn', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.campaigns')],
+            ['permission' => 'suppliers.view', 'route' => 'suppliers.index', 'icon' => 'fa-truck-medical', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.suppliers')],
+            ['permission' => 'supplier-purchases.view', 'route' => 'supplier-purchases.index', 'icon' => 'fa-file-invoice-dollar', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.supplier_purchases')],
+            ['permission' => 'transactions.view', 'route' => 'transactions.index', 'icon' => 'fa-coins', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.transactions')],
         ];
     @endphp
 
     <div class="row g-3">
         @foreach ($modules as $mod)
-            <div class="col-sm-6 col-lg-4 col-xl-3">
-                <div class="lab-card p-4 h-100 d-flex flex-column justify-content-between">
-                    <div class="d-flex align-items-center gap-3 mb-3">
-                        <span class="btn-icon-surface {{ $mod['color'] }} flex-shrink-0">
-                            <i class="fa-solid {{ $mod['icon'] }}"></i>
-                        </span>
-                        <h3 class="h6 fw-bold mb-0">{{ $mod['label'] }}</h3>
-                    </div>
-                    <a href="{{ route($mod['route']) }}" class="btn btn-sm btn-lab-outline w-100">
-                        {{ __('ui.dashboard_home.open_module') }}
-                    </a>
-                </div>
-            </div>
-        @endforeach
-
-        @hasanyrole('owner|accountant')
-            @foreach ([
-                ['route' => 'suppliers.index', 'icon' => 'fa-truck-medical', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.suppliers')],
-                ['route' => 'supplier-purchases.index', 'icon' => 'fa-file-invoice-dollar', 'color' => 'text-brand-blue', 'label' => __('ui.sidebar.supplier_purchases')],
-                ['route' => 'transactions.index', 'icon' => 'fa-coins', 'color' => 'text-brand-green', 'label' => __('ui.sidebar.transactions')],
-            ] as $mod)
+            @can($mod['permission'])
                 <div class="col-sm-6 col-lg-4 col-xl-3">
                     <div class="lab-card p-4 h-100 d-flex flex-column justify-content-between">
                         <div class="d-flex align-items-center gap-3 mb-3">
@@ -360,8 +343,8 @@
                         </a>
                     </div>
                 </div>
-            @endforeach
-        @endhasanyrole
+            @endcan
+        @endforeach
     </div>
 @endrole
 @endsection

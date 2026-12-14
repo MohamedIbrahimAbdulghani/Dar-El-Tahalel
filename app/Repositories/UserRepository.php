@@ -7,6 +7,7 @@ namespace App\Repositories;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -14,6 +15,24 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class UserRepository
 {
+    /**
+     * Build the base query for the staff DataTable with optional role and status filters.
+     */
+    public function queryForDataTable(?string $role = null, ?string $status = null): Builder
+    {
+        return User::query()
+            ->with('roles')
+            ->when(
+                filled($role),
+                fn (Builder $query): Builder => $query->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', $role))
+            )
+            ->when(
+                $status === 'active' || $status === 'inactive',
+                fn (Builder $query): Builder => $query->where('is_active', $status === 'active')
+            )
+            ->latest();
+    }
+
     /**
      * Get paginated users with their assigned roles.
      */
