@@ -1,0 +1,21 @@
+﻿@extends('layouts.dashboard')
+
+@section('title', __('ui.sidebar.home_visits'))
+@section('page_title', __('ui.sidebar.home_visits') . ' — ' . __('ui.crud.list'))
+
+@section('content')
+<div class="lab-card lab-card-dome">
+    <div class="lab-dome-bar"></div>
+    <div class="p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h2 class="h5 fw-bold mb-1">{{ __('ui.sidebar.home_visits') }}</h2>
+            <span class="badge-lab-blue">{{ __('ui.crud.list') }}</span>
+        </div>
+        @if ('index' !== 'index')
+            <a href="{{ route('home-visits.index') }}" class="btn btn-sm btn-lab-outline">
+                {{ __('ui.crud.back_to_list') }}
+            </a>
+        @endif
+    </div>
+</div>
+@endsection
