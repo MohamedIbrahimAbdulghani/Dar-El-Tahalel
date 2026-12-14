@@ -11,13 +11,21 @@ use App\Enums\StockMovementType;
 use App\Enums\TransactionType;
 use App\Enums\UserRole;
 use App\Models\Campaign;
+use App\Models\ContactMessage;
 use App\Models\Customer;
+use App\Models\HomeVisit;
 use App\Models\InventoryItem;
 use App\Models\Service;
+use App\Models\Setting;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SupplierPurchase;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Notifications\ExpiringSoonNotification;
+use App\Notifications\HomeVisitAssignedNotification;
+use App\Notifications\HomeVisitCompletedNotification;
+use App\Notifications\LowStockNotification;
 use App\Repositories\ContactMessageRepository;
 use App\Repositories\HomeVisitRepository;
 use App\Repositories\StockMovementRepository;
@@ -110,43 +118,90 @@ class DevFullSampleSeeder extends Seeder
             }
         }
 
-        // 2. Realistic Lab Services (Arabic & English)
+        // 2. ~45 Realistic Lab Services across 10 categories + 3 inactive services
         $serviceCatalog = [
-            ['category' => 'Hematology', 'name_ar' => 'صورة دم كاملة (CBC)', 'name_en' => 'Complete Blood Count (CBC)', 'code' => 'LAB-CBC', 'price' => 150.00],
-            ['category' => 'Biochemistry', 'name_ar' => 'سكر صائم (FBS)', 'name_en' => 'Fasting Blood Sugar (FBS)', 'code' => 'LAB-FBS', 'price' => 80.00],
-            ['category' => 'Biochemistry', 'name_ar' => 'سكر تراكمي (HbA1c)', 'name_en' => 'Hemoglobin A1c (HbA1c)', 'code' => 'LAB-HBA1C', 'price' => 220.00],
-            ['category' => 'Biochemistry', 'name_ar' => 'وظائف كبد كاملة', 'name_en' => 'Liver Function Tests (LFT)', 'code' => 'LAB-LFT', 'price' => 320.00],
-            ['category' => 'Biochemistry', 'name_ar' => 'وظائف كلى كاملة', 'name_en' => 'Kidney Function Tests (KFT)', 'code' => 'LAB-KFT', 'price' => 260.00],
-            ['category' => 'Biochemistry', 'name_ar' => 'دهون كاملة (Lipid Profile)', 'name_en' => 'Lipid Profile', 'code' => 'LAB-LIPID', 'price' => 280.00],
-            ['category' => 'Hormones', 'name_ar' => 'هرمون الغدة الدرقية (TSH)', 'name_en' => 'Thyroid Stimulating Hormone (TSH)', 'code' => 'LAB-TSH', 'price' => 240.00],
-            ['category' => 'Vitamins', 'name_ar' => 'فيتامين د (Vitamin D)', 'name_en' => '25-OH Vitamin D', 'code' => 'LAB-VITD', 'price' => 450.00],
-            ['category' => 'Microbiology', 'name_ar' => 'تحليل بول كامل', 'name_en' => 'Complete Urine Analysis', 'code' => 'LAB-URINE', 'price' => 70.00],
-            ['category' => 'Hematology', 'name_ar' => 'سرعة ترسيب (ESR)', 'name_en' => 'Erythrocyte Sedimentation Rate (ESR)', 'code' => 'LAB-ESR', 'price' => 90.00],
-            ['category' => 'Biochemistry', 'name_ar' => 'حديد ومخزون الحديد (Ferritin)', 'name_en' => 'Serum Iron & Ferritin', 'code' => 'LAB-FERR', 'price' => 360.00],
-            ['category' => 'Coagulation', 'name_ar' => 'سيولة الدم (PT / INR)', 'name_en' => 'Prothrombin Time (PT/INR)', 'code' => 'LAB-PT', 'price' => 140.00],
+            // Hematology
+            ['hematology', 'صورة دم كاملة (CBC)', 'Complete Blood Count (CBC)', 'LAB-HEM-01', 150.00, true],
+            ['hematology', 'سرعة ترسيب (ESR)', 'Erythrocyte Sedimentation Rate (ESR)', 'LAB-HEM-02', 90.00, true],
+            ['hematology', 'خلايا شبكية (Reticulocytes)', 'Reticulocyte Count', 'LAB-HEM-03', 140.00, true],
+            ['hematology', 'فصيلة الدم وعامل ريساس', 'Blood Group & Rh Factor', 'LAB-HEM-04', 80.00, true],
+            ['hematology', 'فصل كهربائي للهيموجلوبين', 'Hemoglobin Electrophoresis', 'LAB-HEM-05', 450.00, false],
+            // Biochemistry
+            ['biochemistry', 'وظائف كبد كاملة (ALT/AST/Bilirubin)', 'Liver Function Tests (LFT)', 'LAB-BIO-01', 320.00, true],
+            ['biochemistry', 'وظائف كلى كاملة (Urea/Creatinine)', 'Kidney Function Tests (KFT)', 'LAB-BIO-02', 260.00, true],
+            ['biochemistry', 'دهون كاملة (Lipid Profile)', 'Lipid Profile', 'LAB-BIO-03', 280.00, true],
+            ['biochemistry', 'حمض البوليك (Uric Acid)', 'Serum Uric Acid', 'LAB-BIO-04', 100.00, true],
+            ['biochemistry', 'إنزيمات القلب (CK-MB / LDH)', 'Cardiac Enzymes', 'LAB-BIO-05', 350.00, true],
+            ['biochemistry', 'بروتين كلي وألبيومين', 'Total Protein & Albumin', 'LAB-BIO-06', 160.00, true],
+            ['biochemistry', 'أملاح الدم (Na / K / Cl)', 'Serum Electrolytes', 'LAB-BIO-07', 240.00, true],
+            // Hormones
+            ['hormones', 'هرمون الغدة الدرقية (TSH)', 'Thyroid Stimulating Hormone (TSH)', 'LAB-HOR-01', 240.00, true],
+            ['hormones', 'هرمون الغدة الدرقية الحر (FT3 / FT4)', 'Free T3 & Free T4', 'LAB-HOR-02', 360.00, true],
+            ['hormones', 'هرمون الحليب (Prolactin)', 'Serum Prolactin', 'LAB-HOR-03', 250.00, true],
+            ['hormones', 'هرمون الذكورة (Testosterone)', 'Total Testosterone', 'LAB-HOR-04', 320.00, true],
+            ['hormones', 'هرمونات الخصوبة (FSH / LH)', 'FSH & LH Panel', 'LAB-HOR-05', 420.00, true],
+            ['hormones', 'كورتيزول الصباح', 'Morning Cortisol', 'LAB-HOR-06', 340.00, false],
+            // Vitamins and Minerals
+            ['vitamins_and_minerals', 'فيتامين د (Vitamin D)', '25-OH Vitamin D', 'LAB-VIT-01', 450.00, true],
+            ['vitamins_and_minerals', 'فيتامين ب12 (Vitamin B12)', 'Vitamin B12', 'LAB-VIT-02', 380.00, true],
+            ['vitamins_and_minerals', 'حديد ومخزون الحديد (Ferritin)', 'Serum Iron & Ferritin', 'LAB-VIT-03', 360.00, true],
+            ['vitamins_and_minerals', 'كالسيوم كلي ومتأين', 'Total & Ionized Calcium', 'LAB-VIT-04', 180.00, true],
+            ['vitamins_and_minerals', 'ماغنيسيوم وزنك', 'Serum Magnesium & Zinc', 'LAB-VIT-05', 290.00, true],
+            // Immunology and Serology
+            ['immunology_and_serology', 'بروتين سي التفاعلي (CRP)', 'C-Reactive Protein (CRP)', 'LAB-IMM-01', 150.00, true],
+            ['immunology_and_serology', 'معامل الروماتويد (RF)', 'Rheumatoid Factor (RF)', 'LAB-IMM-02', 140.00, true],
+            ['immunology_and_serology', 'مضاد الميكروب السبحي (ASOT)', 'Anti-Streptolysin O Titer', 'LAB-IMM-03', 140.00, true],
+            ['immunology_and_serology', 'فيروس بي وسي (HBsAg / HCV)', 'Hepatitis B & C Screening', 'LAB-IMM-04', 320.00, true],
+            ['immunology_and_serology', 'الأجسام المضادة للنواة (ANA)', 'Antinuclear Antibody (ANA)', 'LAB-IMM-05', 420.00, true],
+            // Diabetes
+            ['diabetes', 'سكر صائم (FBS)', 'Fasting Blood Sugar (FBS)', 'LAB-DIA-01', 80.00, true],
+            ['diabetes', 'سكر فاطر بعد ساعتين (2hPP)', '2-Hour Postprandial Glucose', 'LAB-DIA-02', 80.00, true],
+            ['diabetes', 'سكر تراكمي (HbA1c)', 'Hemoglobin A1c (HbA1c)', 'LAB-DIA-03', 220.00, true],
+            ['diabetes', 'مقاومة الأنسولين (HOMA-IR)', 'Insulin Resistance (HOMA-IR)', 'LAB-DIA-04', 390.00, true],
+            // Urine and Stool
+            ['urine_and_stool', 'تحليل بول كامل', 'Complete Urine Analysis', 'LAB-URS-01', 70.00, true],
+            ['urine_and_stool', 'تحليل براز كامل', 'Complete Stool Analysis', 'LAB-URS-02', 80.00, true],
+            ['urine_and_stool', 'ميكروألبيومين في البول', 'Urine Microalbumin', 'LAB-URS-03', 190.00, true],
+            ['urine_and_stool', 'جرثومة المعدة في البراز (H. Pylori)', 'H. Pylori Stool Antigen', 'LAB-URS-04', 250.00, true],
+            // Coagulation
+            ['coagulation', 'سيولة الدم (PT / INR)', 'Prothrombin Time (PT/INR)', 'LAB-COA-01', 140.00, true],
+            ['coagulation', 'تجلط الدم الجزئي (PTT)', 'Activated Partial Thromboplastin Time', 'LAB-COA-02', 150.00, true],
+            ['coagulation', 'دي دايمر (D-Dimer)', 'D-Dimer Quantitative', 'LAB-COA-03', 480.00, true],
+            // Tumor Markers
+            ['tumor_markers', 'دلالات أورام البروستاتا (PSA)', 'Total & Free PSA', 'LAB-TUM-01', 420.00, true],
+            ['tumor_markers', 'دلالات أورام القولون (CEA)', 'Carcinoembryonic Antigen (CEA)', 'LAB-TUM-02', 450.00, true],
+            ['tumor_markers', 'دلالات أورام المبيض (CA-125)', 'CA-125 Tumor Marker', 'LAB-TUM-03', 480.00, false],
+            // Microbiology
+            ['microbiology', 'مزرعة بول وحساسية', 'Urine Culture & Sensitivity', 'LAB-MIC-01', 260.00, true],
+            ['microbiology', 'مزرعة دم وحساسية', 'Blood Culture & Sensitivity', 'LAB-MIC-02', 420.00, true],
+            ['microbiology', 'مزرعة مسحة حلق', 'Throat Swab Culture', 'LAB-MIC-03', 240.00, true],
         ];
 
-        $services = collect();
-        foreach ($serviceCatalog as $item) {
-            $services->push(Service::query()->firstOrCreate(
-                ['code' => $item['code']],
+        $activeServices = collect();
+        foreach ($serviceCatalog as [$cat, $ar, $en, $code, $price, $isActive]) {
+            $svc = Service::query()->firstOrCreate(
+                ['code' => $code],
                 [
-                    'category' => $item['category'],
-                    'name_ar' => $item['name_ar'],
-                    'name_en' => $item['name_en'],
-                    'price' => $item['price'],
-                    'description' => $item['name_en'] . ' — ' . $item['name_ar'],
-                    'is_active' => true,
+                    'category' => $cat,
+                    'name_ar' => $ar,
+                    'name_en' => $en,
+                    'price' => $price,
+                    'description' => $en . ' — ' . $ar,
+                    'is_active' => $isActive,
                 ]
-            ));
+            );
+            if ($isActive) {
+                $activeServices->push($svc);
+            }
         }
 
-        // 3. 40 Customers
-        $customers = Customer::factory()->count(40)->create();
+        // 3. 60 Customers
+        $customers = Customer::factory()->count(60)->create();
 
-        // 4. 80 Home Visits across the last 6 months in all 4 statuses
+        // 4. 120 Home Visits across 6 months + today + upcoming days
         $homeVisitRepo = app(HomeVisitRepository::class);
-        $statuses = [
+        $pastStatuses = [
+            HomeVisitStatus::Completed,
             HomeVisitStatus::Completed,
             HomeVisitStatus::Completed,
             HomeVisitStatus::Pending,
@@ -154,16 +209,28 @@ class DevFullSampleSeeder extends Seeder
             HomeVisitStatus::Cancelled,
         ];
 
-        for ($i = 0; $i < 80; $i++) {
+        for ($i = 0; $i < 120; $i++) {
             $customer = $customers->random();
-            $status = $statuses[$i % count($statuses)];
-            $daysAgo = $i < 4 ? 0 : fake()->numberBetween(1, 175);
-            $scheduledAt = Carbon::now()->subDays($daysAgo)->setTime(fake()->numberBetween(9, 20), fake()->randomElement([0, 15, 30, 45]));
-            $assignedStaff = $status === HomeVisitStatus::Pending && $i % 3 === 0
+
+            if ($i < 6) {
+                // Today's bookings
+                $status = $i < 3 ? HomeVisitStatus::Pending : HomeVisitStatus::Confirmed;
+                $scheduledAt = Carbon::today()->setTime(10 + $i, 30);
+            } elseif ($i < 14) {
+                // Coming days bookings
+                $status = $i % 2 === 0 ? HomeVisitStatus::Pending : HomeVisitStatus::Confirmed;
+                $scheduledAt = Carbon::now()->addDays(fake()->numberBetween(1, 7))->setTime(fake()->numberBetween(9, 19), 0);
+            } else {
+                // Last 6 months bookings
+                $status = $pastStatuses[$i % count($pastStatuses)];
+                $scheduledAt = Carbon::now()->subDays(fake()->numberBetween(1, 175))->setTime(fake()->numberBetween(9, 20), fake()->randomElement([0, 15, 30, 45]));
+            }
+
+            $assignedStaff = ($status === HomeVisitStatus::Pending && $i % 3 === 0)
                 ? null
                 : $activeStaffUsers->random();
 
-            $selectedServices = $services->random(fake()->numberBetween(1, 4))->pluck('id')->all();
+            $selectedServices = $activeServices->random(fake()->numberBetween(1, 4))->pluck('id')->all();
             $actor = $activeStaffUsers->random();
 
             $homeVisitRepo->create(
@@ -185,7 +252,7 @@ class DevFullSampleSeeder extends Seeder
             );
         }
 
-        // 5. 6 Suppliers, Supplier Purchases, Supplier Payments, and General Expenses
+        // 5. 8 Suppliers + Purchases + Partial Expense Payments + Manual Lab Income + General Expenses
         $supplierNames = [
             'شركة الدلتا للمستلزمات الطبية',
             'مؤسسة النيل للكواشف المعملية',
@@ -193,6 +260,8 @@ class DevFullSampleSeeder extends Seeder
             'الأمل للتوريدات الطبية',
             'ميديكير إيجيبت',
             'المتحدة للأجهزة والتحاليل',
+            'الرواد للكيماويات المعملية',
+            'مصر للتشخيص المعملي',
         ];
 
         $suppliers = collect();
@@ -200,7 +269,7 @@ class DevFullSampleSeeder extends Seeder
             $suppliers->push(Supplier::factory()->create(['name' => $name]));
         }
 
-        $expenseUser = $accountantUser ?? $owner;
+        $financeUser = $accountantUser ?? $owner;
 
         foreach ($suppliers as $supplier) {
             $totalPurchases = 0.0;
@@ -216,10 +285,9 @@ class DevFullSampleSeeder extends Seeder
                 ]);
             }
 
-            // Pay 40% to 75% so every supplier retains a realistic remaining balance
             $paymentAmount = round($totalPurchases * fake()->randomFloat(2, 0.40, 0.75), 2);
             Transaction::query()->create([
-                'user_id' => $expenseUser->id,
+                'user_id' => $financeUser->id,
                 'supplier_id' => $supplier->id,
                 'type' => TransactionType::Expense,
                 'amount' => $paymentAmount,
@@ -230,18 +298,35 @@ class DevFullSampleSeeder extends Seeder
             ]);
         }
 
-        // General expense transactions across last 6 months (rent, electricity, salaries)
+        // Manual walk-in lab income transactions across 6 months
+        for ($w = 0; $w < 18; $w++) {
+            $monthOffset = $w % 6;
+            $txDate = Carbon::now()->startOfMonth()->subMonths($monthOffset)->addDays(fake()->numberBetween(1, 25))->toDateString();
+            Transaction::query()->create([
+                'user_id' => $financeUser->id,
+                'customer_id' => $customers->random()->id,
+                'type' => TransactionType::Income,
+                'amount' => fake()->randomFloat(2, 180, 950),
+                'payment_method' => fake()->randomElement(['cash', 'card', 'vodafone_cash', 'bank_transfer']),
+                'category' => 'lab_test',
+                'description' => 'تحاليل داخل مقر المعمل',
+                'transaction_date' => $txDate,
+            ]);
+        }
+
+        // General expense transactions across 6 months
         $generalExpenses = [
             ['category' => 'rent', 'amount' => 4500.00, 'desc' => 'إيجار مقر المعمل'],
             ['category' => 'utilities', 'amount' => 950.00, 'desc' => 'فاتورة كهرباء ومياه'],
             ['category' => 'salaries', 'amount' => 9500.00, 'desc' => 'رواتب فريق العمل'],
+            ['category' => 'supplies', 'amount' => 1200.00, 'desc' => 'مستلزمات تعقيم ونظافة'],
         ];
 
         for ($monthOffset = 5; $monthOffset >= 0; $monthOffset--) {
             $txDate = Carbon::now()->startOfMonth()->subMonths($monthOffset)->addDays(10)->toDateString();
             foreach ($generalExpenses as $exp) {
                 Transaction::query()->create([
-                    'user_id' => $expenseUser->id,
+                    'user_id' => $financeUser->id,
                     'type' => TransactionType::Expense,
                     'amount' => $exp['amount'],
                     'payment_method' => 'cash',
@@ -252,7 +337,7 @@ class DevFullSampleSeeder extends Seeder
             }
         }
 
-        // 6. 30 Inventory Items across test_kits, equipment, raw_materials + matching StockMovements
+        // 6. 40 Inventory Items across 3 categories + ~300 Stock Movements across 6 months
         $stockRepo = app(StockMovementRepository::class);
         $categories = [
             InventoryCategory::TestKits,
@@ -260,88 +345,120 @@ class DevFullSampleSeeder extends Seeder
             InventoryCategory::RawMaterials,
         ];
 
-        $itemNames = [
-            'كيت تحليل CBC', 'كيت تحليل السكر', 'كيت الكوليسترول', 'كيت وظائف الكبد ALT',
-            'كيت وظائف الكلى Creatinine', 'كيت TSH هرمونات', 'كيت فيتامين د', 'أنابيب EDTA بنفسجي',
-            'أنابيب سيروم حمراء', 'أنابيب صوديوم سترات', 'سرنجات 5 مل', 'سرنجات 3 مل',
-            'قفازات طبية لاتكس', 'شرائط تحليل بول', 'كحول طبي 70%', 'قطن طبي معقم',
-            'أطراف ماصة زرقاء', 'أطراف ماصة صفراء', 'شرائح مجهرية زجاجية', 'أغطية شرائح ميكروسكوب',
-            'جهاز طرد مركزي', 'ماصة أوتوماتيك 100-1000', 'كيت HbA1c', 'كيت Ferritin',
-            'كيت CRP', 'كيت حمض البوليك', 'كيت البيليروبين', 'عبوات جمع عينات بول',
-            'عبوات جمع عينات براز', 'بلاستر طبي لاصق',
-        ];
+        for ($idx = 0; $idx < 40; $idx++) {
+            $category = $categories[$idx % 3];
+            $isLowStock = $idx < 6;
+            $isExpiringSoon = $idx >= 6 && $idx < 12;
+            $isExpired = $idx >= 12 && $idx < 15;
 
-        foreach ($itemNames as $index => $itemName) {
-            $category = $categories[$index % 3];
-            $isLowStock = $index < 5;
-            $isExpiringSoon = $index >= 5 && $index < 10;
-
-            $minQty = 15.0;
-            $inQty = $isLowStock ? 18.0 : (float) fake()->numberBetween(40, 120);
-            $outQty = $isLowStock ? (float) fake()->numberBetween(6, 12) : (float) fake()->numberBetween(5, 25);
+            $expiryDate = match (true) {
+                $isExpired => Carbon::now()->subDays(fake()->numberBetween(3, 25))->toDateString(),
+                $isExpiringSoon => Carbon::now()->addDays(fake()->numberBetween(4, 28))->toDateString(),
+                $category === InventoryCategory::Equipment => null,
+                default => Carbon::now()->addMonths(fake()->numberBetween(4, 18))->toDateString(),
+            };
 
             $item = InventoryItem::query()->create([
                 'supplier_id' => $suppliers->random()->id,
                 'category' => $category,
-                'name' => $itemName,
-                'sku' => sprintf('DEV-%04d', $index + 1),
+                'name' => 'صنف معملي #' . ($idx + 1) . ' — ' . $category->label(),
+                'sku' => sprintf('DEV-%04d', $idx + 1),
                 'unit' => $category === InventoryCategory::Equipment ? 'piece' : 'box',
                 'quantity' => 0,
-                'min_quantity' => $minQty,
-                'expiry_date' => $isExpiringSoon
-                    ? Carbon::now()->addDays(fake()->numberBetween(5, 28))->toDateString()
-                    : ($category === InventoryCategory::Equipment ? null : Carbon::now()->addMonths(fake()->numberBetween(4, 18))->toDateString()),
+                'min_quantity' => 15.0,
+                'expiry_date' => $expiryDate,
             ]);
 
+            // Record ~7-8 movements per item (~300 total)
+            $inBase = $isLowStock ? 18.0 : 80.0;
             $stockRepo->create([
                 'inventory_item_id' => $item->id,
                 'user_id' => $activeStaffUsers->random()->id,
                 'type' => StockMovementType::In,
-                'quantity' => $inQty,
-                'notes' => 'رصيد توريد ابتدائي',
+                'quantity' => $inBase,
+                'notes' => 'توريد رصيد افتتاحي',
             ]);
 
-            $stockRepo->create([
-                'inventory_item_id' => $item->id,
-                'user_id' => $activeStaffUsers->random()->id,
-                'type' => StockMovementType::Out,
-                'quantity' => $outQty,
-                'notes' => 'صرف للاستخدام اليومي بالمعمل',
+            for ($m = 0; $m < 6; $m++) {
+                $outQty = $isLowStock ? 2.0 : (float) fake()->numberBetween(2, 6);
+                $stockRepo->create([
+                    'inventory_item_id' => $item->id,
+                    'user_id' => $activeStaffUsers->random()->id,
+                    'type' => StockMovementType::Out,
+                    'quantity' => $outQty,
+                    'notes' => 'صرف تشغيلي دوري',
+                ]);
+            }
+
+            // Include an adjustment movement on a few items
+            if ($idx % 10 === 0 && ! $isLowStock) {
+                $stockRepo->create([
+                    'inventory_item_id' => $item->id,
+                    'user_id' => $owner->id,
+                    'type' => StockMovementType::Adjustment,
+                    'quantity' => 45.0,
+                    'notes' => 'تسوية جرد فعلي',
+                ]);
+            }
+        }
+
+        // 7. 8 Message Campaigns across all statuses
+        $campaignTemplates = [
+            [CampaignStatus::Sent, 'باقة الفحص الشامل الشتوية', 'خصم 20% على باقة التحاليل الشاملة طوال الشهر.', 60, 56, 4, Carbon::now()->subDays(25)],
+            [CampaignStatus::Sent, 'عرض تحاليل الغدة والفيتامينات', 'باقة TSH وفيتامين د بسعر خاص في فرع ديرب نجم.', 50, 48, 2, Carbon::now()->subDays(14)],
+            [CampaignStatus::Sent, 'خدمة السحب المنزلي المجاني', 'اطلب زيارة منزلية لأسرتك مجاناً عند طلب باقة كبار السن.', 45, 43, 2, Carbon::now()->subDays(6)],
+            [CampaignStatus::Sending, 'باقة متابعة السكري الشهرية', 'تحليل السكر التراكمي والصائم بسعر مخفض هذا الأسبوع.', 40, 22, 1, null],
+            [CampaignStatus::Sending, 'فحص ما قبل الزواج', 'باقة تحاليل شاملة ومعتمدة بأحدث الأجهزة.', 30, 15, 0, null],
+            [CampaignStatus::Draft, 'عرض تحاليل الأنيميا والحديد', 'صورة دم كاملة ومخزون الحديد بخصم 15%.', 35, 0, 0, null],
+            [CampaignStatus::Draft, 'باقة صحة المرأة', 'تحاليل الهرمونات والفيتامينات بأسعار تنافسية.', 30, 0, 0, null],
+            [CampaignStatus::Failed, 'تذكير نتائج التحاليل', 'تنبيه استلام النتائج عبر الواتساب.', 20, 4, 16, null],
+        ];
+
+        foreach ($campaignTemplates as [$status, $title, $msg, $recipients, $sent, $failed, $sentAt]) {
+            Campaign::factory()->create([
+                'created_by' => $owner->id,
+                'title' => $title,
+                'message' => $msg,
+                'status' => $status,
+                'recipients_count' => $recipients,
+                'sent_count' => $sent,
+                'failed_count' => $failed,
+                'sent_at' => $sentAt,
             ]);
         }
 
-        // 7. 15 Contact Messages (mix of read and unread; also triggers NewContactMessageNotification)
+        // 8. 25 Contact Messages (mix of read and unread)
         $contactRepo = app(ContactMessageRepository::class);
-        for ($m = 0; $m < 15; $m++) {
+        for ($c = 0; $c < 25; $c++) {
             $contactRepo->create(
-                \App\Models\ContactMessage::factory()->make([
-                    'is_read' => $m < 6,
+                ContactMessage::factory()->make([
+                    'is_read' => $c < 10,
                 ])->toArray()
             );
         }
 
-        // 8. 2 Sample Campaigns
-        Campaign::factory()->create([
-            'created_by' => $owner->id,
-            'title' => 'باقة الفحص الشامل الشتوية',
-            'message' => 'خصم 20% على باقة التحاليل الشاملة طوال الشهر في معمل دار التحاليل.',
-            'status' => CampaignStatus::Sent,
-            'recipients_count' => 40,
-            'sent_count' => 38,
-            'failed_count' => 2,
-            'sent_at' => Carbon::now()->subDays(12),
-        ]);
+        // 9. Additional notifications (low stock, expiring soon, and read/unread mix for owner & staff)
+        $lowItem = InventoryItem::query()->whereColumn('quantity', '<=', 'min_quantity')->first();
+        if ($lowItem !== null) {
+            $owner->notify(new LowStockNotification($lowItem));
+            foreach ($activeStaffUsers as $staffUser) {
+                $staffUser->notify(new LowStockNotification($lowItem));
+            }
+        }
 
-        Campaign::factory()->create([
-            'created_by' => $owner->id,
-            'title' => 'تذكير متابعة مرضى السكري',
-            'message' => 'احجز زيارة منزلية لتحليل السكر التراكمي والصائم بسهولة.',
-            'status' => CampaignStatus::Draft,
-            'recipients_count' => 25,
-            'sent_count' => 0,
-            'failed_count' => 0,
-            'sent_at' => null,
-        ]);
+        $expiringItem = InventoryItem::query()->whereNotNull('expiry_date')->first();
+        if ($expiringItem !== null) {
+            $owner->notify(new ExpiringSoonNotification($expiringItem));
+            foreach ($activeStaffUsers as $staffUser) {
+                $staffUser->notify(new ExpiringSoonNotification($expiringItem));
+            }
+        }
+
+        // Mark half of owner & staff notifications as read for a realistic mix
+        $owner->notifications()->limit((int) floor($owner->notifications()->count() / 2))->update(['read_at' => now()]);
+        foreach ($activeStaffUsers as $staffUser) {
+            $staffUser->notifications()->limit(1)->update(['read_at' => now()]);
+        }
 
         if ($this->command !== null) {
             $this->command->info('DevFullSampleSeeder completed. Development accounts (password: ' . self::DEV_PASSWORD . '):');
@@ -349,6 +466,25 @@ class DevFullSampleSeeder extends Seeder
                 $statusText = $acc['is_active'] ? 'active' : 'inactive';
                 $this->command->line(" - {$acc['email']} ({$acc['role']->value}, {$statusText})");
             }
+
+            $this->command->table(
+                ['Table', 'Count'],
+                [
+                    ['users', User::query()->count()],
+                    ['services', Service::query()->count()],
+                    ['customers', Customer::query()->count()],
+                    ['home_visits', HomeVisit::query()->count()],
+                    ['suppliers', Supplier::query()->count()],
+                    ['supplier_purchases', SupplierPurchase::query()->count()],
+                    ['inventory_items', InventoryItem::query()->count()],
+                    ['stock_movements', StockMovement::query()->count()],
+                    ['transactions', Transaction::query()->count()],
+                    ['campaigns', Campaign::query()->count()],
+                    ['contact_messages', ContactMessage::query()->count()],
+                    ['settings', Setting::query()->count()],
+                    ['notifications', \Illuminate\Notifications\DatabaseNotification::query()->count()],
+                ]
+            );
         }
     }
 }

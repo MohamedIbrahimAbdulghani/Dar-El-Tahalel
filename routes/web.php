@@ -129,6 +129,12 @@ Route::post('/logout', [AuthController::class, 'logout'])
 */
 Route::middleware('auth')->prefix('dashboard')->group(function (): void {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/pulse', [DashboardController::class, 'pulse'])
+        ->middleware('throttle:30,1')
+        ->name('dashboard.pulse');
+    Route::get('/owner-overview', [DashboardController::class, 'ownerOverview'])
+        ->middleware('role:owner')
+        ->name('dashboard.owner-overview');
 
     // Notifications Center (per-user, policy-enforced)
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');

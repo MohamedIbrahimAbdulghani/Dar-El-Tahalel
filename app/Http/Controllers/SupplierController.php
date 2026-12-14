@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\TransactionType;
 use App\Models\Supplier;
 use App\Repositories\SupplierRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages laboratory supplier companies.
@@ -23,13 +26,33 @@ class SupplierController extends Controller
     ) {}
 
     /**
-     * Display a paginated list of suppliers.
+     * Display a Yajra DataTable or AJAX dataset of suppliers.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
-        return view('dashboard.suppliers.index', [
-            'suppliers' => $this->suppliers->paginate(),
-        ]);
+        if ($request->ajax()) {
+            $query = Supplier::query()
+                ->withSum('purchases', 'amount')
+                ->withSum([
+                    'transactions' => fn ($q) => $q->where('type', TransactionType::Expense->value),
+                ], 'amount')
+                ->orderBy('name');
+
+            return DataTables::eloquent($query)
+                ->editColumn('contact_person', fn (Supplier $s): string => $s->contact_person ?? '—')
+                ->addColumn('balance', function (Supplier $s): string {
+                    $purchases = (float) ($s->purchases_sum_amount ?? 0);
+                    $paid = (float) ($s->transactions_sum_amount ?? 0);
+
+                    return number_format($purchases - $paid, 2);
+                })
+                ->addColumn('show_url', fn (Supplier $s): string => route('suppliers.show', $s))
+                ->addColumn('edit_url', fn (Supplier $s): string => route('suppliers.edit', $s))
+                ->addColumn('destroy_url', fn (Supplier $s): string => route('suppliers.destroy', $s))
+                ->toJson();
+        }
+
+        return view('dashboard.suppliers.index');
     }
 
     /**
@@ -58,7 +81,7 @@ class SupplierController extends Controller
 
         $this->suppliers->create($validated);
 
-        return redirect()->route('suppliers.index')->with('success', 'Supplier created successfully.');
+        return redirect()->route('suppliers.index')->with('success', __('ui.suppliers.created_success'));
     }
 
     /**
@@ -66,8 +89,11 @@ class SupplierController extends Controller
      */
     public function show(Supplier $supplier): View
     {
+        $loaded = $this->suppliers->findById($supplier->id) ?? $supplier->load(['purchases', 'transactions']);
+
         return view('dashboard.suppliers.show', [
-            'supplier' => $this->suppliers->findById($supplier->id) ?? $supplier,
+            'supplier' => $loaded,
+            'balance' => $loaded->calculateBalance(),
         ]);
     }
 
@@ -99,16 +125,22 @@ class SupplierController extends Controller
 
         $this->suppliers->update($supplier, $validated);
 
-        return redirect()->route('suppliers.index')->with('success', 'Supplier updated successfully.');
+        return redirect()->route('suppliers.index')->with('success', __('ui.suppliers.updated_success'));
     }
 
     /**
      * Delete the specified supplier.
      */
-    public function destroy(Supplier $supplier): RedirectResponse
+    public function destroy(Request $request, Supplier $supplier): RedirectResponse|JsonResponse
     {
         $this->suppliers->delete($supplier);
 
-        return redirect()->route('suppliers.index')->with('success', 'Supplier deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.suppliers.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('suppliers.index')->with('success', __('ui.suppliers.deleted_success'));
     }
 }

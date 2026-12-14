@@ -7,9 +7,11 @@ namespace App\Http\Controllers;
 use App\Models\SupplierPurchase;
 use App\Repositories\SupplierPurchaseRepository;
 use App\Repositories\SupplierRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages supplier purchase invoices.
@@ -25,13 +27,27 @@ class SupplierPurchaseController extends Controller
     ) {}
 
     /**
-     * Display a paginated list of supplier purchases.
+     * Display a Yajra DataTable or AJAX dataset of supplier purchases.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
-        return view('dashboard.supplier-purchases.index', [
-            'supplierPurchases' => $this->supplierPurchases->paginate(),
-        ]);
+        if ($request->ajax()) {
+            $query = SupplierPurchase::query()
+                ->with('supplier')
+                ->latest('purchase_date');
+
+            return DataTables::eloquent($query)
+                ->addColumn('supplier_name', fn (SupplierPurchase $p): string => $p->supplier?->name ?? '—')
+                ->editColumn('amount', fn (SupplierPurchase $p): string => number_format((float) $p->amount, 2))
+                ->editColumn('purchase_date', fn (SupplierPurchase $p): string => $p->purchase_date?->format('Y-m-d') ?? '—')
+                ->editColumn('notes', fn (SupplierPurchase $p): string => $p->notes ?? '—')
+                ->addColumn('show_url', fn (SupplierPurchase $p): string => route('supplier-purchases.show', $p))
+                ->addColumn('edit_url', fn (SupplierPurchase $p): string => route('supplier-purchases.edit', $p))
+                ->addColumn('destroy_url', fn (SupplierPurchase $p): string => route('supplier-purchases.destroy', $p))
+                ->toJson();
+        }
+
+        return view('dashboard.supplier-purchases.index');
     }
 
     /**
@@ -58,7 +74,7 @@ class SupplierPurchaseController extends Controller
 
         $this->supplierPurchases->create($validated);
 
-        return redirect()->route('supplier-purchases.index')->with('success', 'Supplier purchase recorded successfully.');
+        return redirect()->route('supplier-purchases.index')->with('success', __('ui.supplier_purchases.created_success'));
     }
 
     /**
@@ -67,7 +83,7 @@ class SupplierPurchaseController extends Controller
     public function show(SupplierPurchase $supplierPurchase): View
     {
         return view('dashboard.supplier-purchases.show', [
-            'supplierPurchase' => $this->supplierPurchases->findById($supplierPurchase->id) ?? $supplierPurchase,
+            'supplierPurchase' => $this->supplierPurchases->findById($supplierPurchase->id) ?? $supplierPurchase->load('supplier'),
         ]);
     }
 
@@ -96,16 +112,22 @@ class SupplierPurchaseController extends Controller
 
         $this->supplierPurchases->update($supplierPurchase, $validated);
 
-        return redirect()->route('supplier-purchases.index')->with('success', 'Supplier purchase updated successfully.');
+        return redirect()->route('supplier-purchases.index')->with('success', __('ui.supplier_purchases.updated_success'));
     }
 
     /**
      * Delete the specified supplier purchase.
      */
-    public function destroy(SupplierPurchase $supplierPurchase): RedirectResponse
+    public function destroy(Request $request, SupplierPurchase $supplierPurchase): RedirectResponse|JsonResponse
     {
         $this->supplierPurchases->delete($supplierPurchase);
 
-        return redirect()->route('supplier-purchases.index')->with('success', 'Supplier purchase deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.supplier_purchases.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('supplier-purchases.index')->with('success', __('ui.supplier_purchases.deleted_success'));
     }
 }

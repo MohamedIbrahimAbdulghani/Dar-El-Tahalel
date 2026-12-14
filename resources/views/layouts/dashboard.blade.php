@@ -185,9 +185,15 @@
                             <div class="dropdown-menu dropdown-menu-end p-0 shadow-lg border-0 overflow-hidden" aria-labelledby="notificationsBellBtn" style="width: min(360px, 92vw);">
                                 <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between gap-2">
                                     <span class="fw-bold small">{{ __('ui.notifications.center_title') }}</span>
-                                    <button type="button" id="bellMarkAllReadBtn" class="btn btn-link btn-sm p-0 text-decoration-none small {{ $unreadNotificationsCount === 0 ? 'd-none' : '' }}">
-                                        {{ __('ui.notifications.mark_all_read') }}
-                                    </button>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" id="bellSoundToggleBtn" class="btn btn-link btn-sm p-0 text-decoration-none small" title="{{ __('ui.notifications.sound_on') }}">
+                                            <i id="bellSoundIcon" class="fa-solid fa-volume-high text-brand-blue"></i>
+                                            <span id="bellSoundLabel" class="visually-hidden">{{ __('ui.notifications.sound_on') }}</span>
+                                        </button>
+                                        <button type="button" id="bellMarkAllReadBtn" class="btn btn-link btn-sm p-0 text-decoration-none small {{ $unreadNotificationsCount === 0 ? 'd-none' : '' }}">
+                                            {{ __('ui.notifications.mark_all_read') }}
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div id="bellNotificationsBody" class="overflow-auto" style="max-height: 340px;">
@@ -260,6 +266,23 @@
     @endif
 
     @auth
+        <div
+            id="liveToastContainer"
+            class="toast-container position-fixed top-0 end-0 p-3"
+            style="z-index: 1090; max-width: min(360px, 92vw);"
+        ></div>
+        <div
+            id="livePulseConfig"
+            class="d-none"
+            data-pulse-url="{{ route('dashboard.pulse') }}"
+            data-notifications-url="{{ route('notifications.index') }}"
+            data-grouped-title="{{ __('ui.notifications.grouped_toast_title') }}"
+            data-grouped-body="{{ __('ui.notifications.grouped_toast_body') }}"
+            data-sound-on="{{ __('ui.notifications.sound_on') }}"
+            data-sound-muted="{{ __('ui.notifications.sound_muted') }}"
+            data-initial-cursor="{{ auth()->user()->notifications()->latest()->value('created_at')?->toIso8601String() ?? now()->toIso8601String() }}"
+        ></div>
+        <script src="{{ asset('js/live-pulse.js') }}" defer></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 var feedUrl = @json(route('notifications.feed'));
@@ -269,9 +292,9 @@
                 var bodyEl = document.getElementById('bellNotificationsBody');
                 var markAllBtn = document.getElementById('bellMarkAllReadBtn');
                 var bellBtn = document.getElementById('notificationsBellBtn');
+                var dropdownWrapper = document.getElementById('notificationsDropdownWrapper');
                 var emptyText = @json(__('ui.notifications.empty_title'));
                 var errorText = @json(__('ui.notifications.load_error'));
-                var pollTimer = null;
 
                 function escapeText(value) {
                     var div = document.createElement('div');
@@ -328,10 +351,6 @@
                 }
 
                 function fetchFeed(renderList) {
-                    if (document.visibilityState !== 'visible') {
-                        return;
-                    }
-
                     fetch(feedUrl, {
                         method: 'GET',
                         headers: {
@@ -390,24 +409,15 @@
                     });
                 }
 
-                function startPolling() {
-                    if (pollTimer !== null) {
-                        clearInterval(pollTimer);
-                    }
-                    pollTimer = setInterval(function () {
-                        if (document.visibilityState === 'visible') {
-                            fetchFeed(false);
+                if (window.DarElTahalelPulse) {
+                    window.DarElTahalelPulse.register('notifications', function (payload) {
+                        if (payload && typeof payload.unread_count !== 'undefined') {
+                            updateBadge(payload.unread_count, payload.badge_text || '0');
                         }
-                    }, 60000);
+                        var isOpen = dropdownWrapper && dropdownWrapper.querySelector('.dropdown-menu.show');
+                        fetchFeed(Boolean(isOpen));
+                    });
                 }
-
-                document.addEventListener('visibilitychange', function () {
-                    if (document.visibilityState === 'visible') {
-                        fetchFeed(false);
-                    }
-                });
-
-                startPolling();
             });
         </script>
     @endauth

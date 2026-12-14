@@ -294,6 +294,12 @@
                     $btn.prop('disabled', false);
                 });
             });
+
+            if (window.DarElTahalelPulse) {
+                window.DarElTahalelPulse.register('home_visits', function () {
+                    table.ajax.reload(null, false);
+                });
+            }
         });
     </script>
 @endpush

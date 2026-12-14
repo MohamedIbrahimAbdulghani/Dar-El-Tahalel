@@ -9,11 +9,13 @@ use App\Models\Transaction;
 use App\Repositories\CustomerRepository;
 use App\Repositories\SupplierRepository;
 use App\Repositories\TransactionRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages laboratory financial transactions.
@@ -30,13 +32,36 @@ class TransactionController extends Controller
     ) {}
 
     /**
-     * Display a paginated list of transactions and financial summary.
+     * Display a Yajra DataTable or AJAX dataset of transactions and financial summary.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
+        if ($request->ajax()) {
+            $type = $request->string('type')->toString();
+            $date = $request->string('date')->toString();
+
+            $query = Transaction::query()
+                ->with(['user', 'customer', 'supplier'])
+                ->when($type !== '', fn ($q) => $q->where('type', $type))
+                ->when($date !== '', fn ($q) => $q->whereDate('transaction_date', $date))
+                ->latest('transaction_date');
+
+            return DataTables::eloquent($query)
+                ->addColumn('type_value', fn (Transaction $t): string => $t->type?->value ?? 'income')
+                ->addColumn('type_label', fn (Transaction $t): string => __('ui.transactions.types.' . ($t->type?->value ?? 'income')))
+                ->editColumn('amount', fn (Transaction $t): string => number_format((float) $t->amount, 2))
+                ->editColumn('transaction_date', fn (Transaction $t): string => $t->transaction_date?->format('Y-m-d') ?? '—')
+                ->addColumn('party_name', fn (Transaction $t): string => $t->customer?->name ?? $t->supplier?->name ?? '—')
+                ->addColumn('user_name', fn (Transaction $t): string => $t->user?->name ?? '—')
+                ->addColumn('show_url', fn (Transaction $t): string => route('transactions.show', $t))
+                ->addColumn('edit_url', fn (Transaction $t): string => route('transactions.edit', $t))
+                ->addColumn('destroy_url', fn (Transaction $t): string => route('transactions.destroy', $t))
+                ->toJson();
+        }
+
         return view('dashboard.transactions.index', [
-            'transactions' => $this->transactions->paginate(),
             'summary' => $this->transactions->getSummary(),
+            'types' => TransactionType::cases(),
         ]);
     }
 
@@ -73,7 +98,7 @@ class TransactionController extends Controller
 
         $this->transactions->create($validated);
 
-        return redirect()->route('transactions.index')->with('success', 'Transaction recorded successfully.');
+        return redirect()->route('transactions.index')->with('success', __('ui.transactions.created_success'));
     }
 
     /**
@@ -82,7 +107,7 @@ class TransactionController extends Controller
     public function show(Transaction $transaction): View
     {
         return view('dashboard.transactions.show', [
-            'transaction' => $this->transactions->findById($transaction->id) ?? $transaction,
+            'transaction' => $this->transactions->findById($transaction->id) ?? $transaction->load(['user', 'customer', 'supplier', 'homeVisit']),
         ]);
     }
 
@@ -118,16 +143,22 @@ class TransactionController extends Controller
 
         $this->transactions->update($transaction, $validated);
 
-        return redirect()->route('transactions.index')->with('success', 'Transaction updated successfully.');
+        return redirect()->route('transactions.index')->with('success', __('ui.transactions.updated_success'));
     }
 
     /**
      * Soft-delete the specified transaction.
      */
-    public function destroy(Transaction $transaction): RedirectResponse
+    public function destroy(Request $request, Transaction $transaction): RedirectResponse|JsonResponse
     {
         $this->transactions->delete($transaction);
 
-        return redirect()->route('transactions.index')->with('success', 'Transaction deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.transactions.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('transactions.index')->with('success', __('ui.transactions.deleted_success'));
     }
 }

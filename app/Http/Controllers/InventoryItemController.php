@@ -8,10 +8,12 @@ use App\Enums\InventoryCategory;
 use App\Models\InventoryItem;
 use App\Repositories\InventoryItemRepository;
 use App\Repositories\SupplierRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages laboratory inventory items.
@@ -27,12 +29,37 @@ class InventoryItemController extends Controller
     ) {}
 
     /**
-     * Display a paginated list of inventory items.
+     * Display a Yajra DataTable or AJAX dataset of inventory items.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
+        if ($request->ajax()) {
+            $category = $request->string('category')->toString();
+            $stockFilter = $request->string('stock_filter')->toString();
+
+            $query = InventoryItem::query()
+                ->with('supplier')
+                ->when($category !== '', fn ($q) => $q->where('category', $category))
+                ->when($stockFilter === 'low', fn ($q) => $q->whereColumn('quantity', '<=', 'min_quantity'))
+                ->when($stockFilter === 'expiring', fn ($q) => $q->whereNotNull('expiry_date')->whereBetween('expiry_date', [now()->toDateString(), now()->addDays(30)->toDateString()]))
+                ->when($stockFilter === 'expired', fn ($q) => $q->whereNotNull('expiry_date')->where('expiry_date', '<', now()->toDateString()))
+                ->orderBy('name');
+
+            return DataTables::eloquent($query)
+                ->addColumn('supplier_name', fn (InventoryItem $item): string => $item->supplier?->name ?? '—')
+                ->addColumn('category_label', fn (InventoryItem $item): string => __('ui.inventory.categories.' . ($item->category?->value ?? 'test_kits')))
+                ->editColumn('sku', fn (InventoryItem $item): string => $item->sku ?? '—')
+                ->addColumn('is_low', fn (InventoryItem $item): bool => (float) $item->quantity <= (float) $item->min_quantity)
+                ->editColumn('expiry_date', fn (InventoryItem $item): string => $item->expiry_date?->format('Y-m-d') ?? '—')
+                ->addColumn('is_expired', fn (InventoryItem $item): bool => $item->expiry_date !== null && $item->expiry_date->isPast())
+                ->addColumn('show_url', fn (InventoryItem $item): string => route('inventory-items.show', $item))
+                ->addColumn('edit_url', fn (InventoryItem $item): string => route('inventory-items.edit', $item))
+                ->addColumn('destroy_url', fn (InventoryItem $item): string => route('inventory-items.destroy', $item))
+                ->toJson();
+        }
+
         return view('dashboard.inventory-items.index', [
-            'inventoryItems' => $this->inventoryItems->paginate(),
+            'categories' => InventoryCategory::cases(),
         ]);
     }
 
@@ -65,7 +92,7 @@ class InventoryItemController extends Controller
 
         $this->inventoryItems->create($validated);
 
-        return redirect()->route('inventory-items.index')->with('success', 'Inventory item created successfully.');
+        return redirect()->route('inventory-items.index')->with('success', __('ui.inventory.created_success'));
     }
 
     /**
@@ -74,7 +101,7 @@ class InventoryItemController extends Controller
     public function show(InventoryItem $inventoryItem): View
     {
         return view('dashboard.inventory-items.show', [
-            'inventoryItem' => $this->inventoryItems->findById($inventoryItem->id) ?? $inventoryItem,
+            'inventoryItem' => $this->inventoryItems->findById($inventoryItem->id) ?? $inventoryItem->load(['supplier', 'stockMovements.user']),
         ]);
     }
 
@@ -108,16 +135,22 @@ class InventoryItemController extends Controller
 
         $this->inventoryItems->update($inventoryItem, $validated);
 
-        return redirect()->route('inventory-items.index')->with('success', 'Inventory item updated successfully.');
+        return redirect()->route('inventory-items.index')->with('success', __('ui.inventory.updated_success'));
     }
 
     /**
      * Delete the specified inventory item.
      */
-    public function destroy(InventoryItem $inventoryItem): RedirectResponse
+    public function destroy(Request $request, InventoryItem $inventoryItem): RedirectResponse|JsonResponse
     {
         $this->inventoryItems->delete($inventoryItem);
 
-        return redirect()->route('inventory-items.index')->with('success', 'Inventory item deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.inventory.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('inventory-items.index')->with('success', __('ui.inventory.deleted_success'));
     }
 }

@@ -11,6 +11,8 @@ use App\Models\HomeVisit;
 use App\Models\Service;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Notifications\HomeVisitAssignedNotification;
+use App\Notifications\HomeVisitCompletedNotification;
 use App\Notifications\NewHomeVisitNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,7 +77,9 @@ class HomeVisitRepository
         ?string $actorUserId = null,
         ?string $transactionDate = null,
     ): HomeVisit {
-        $homeVisit = DB::transaction(function () use ($data, $serviceIds, $actorUserId, $transactionDate): HomeVisit {
+        $resolvedActorId = $actorUserId ?? Auth::id();
+
+        $homeVisit = DB::transaction(function () use ($data, $serviceIds, $resolvedActorId, $transactionDate): HomeVisit {
             $homeVisit = HomeVisit::query()->create($data);
 
             if ($serviceIds !== []) {
@@ -87,7 +91,7 @@ class HomeVisitRepository
             if ($homeVisit->status === HomeVisitStatus::Completed) {
                 $this->createCompletedIncomeTransaction(
                     $homeVisit,
-                    $actorUserId ?? Auth::id(),
+                    $resolvedActorId,
                     $transactionDate
                 );
             }
@@ -102,6 +106,14 @@ class HomeVisitRepository
 
         if ($owners->isNotEmpty()) {
             Notification::send($owners, new NewHomeVisitNotification($homeVisit));
+        }
+
+        if ($homeVisit->status === HomeVisitStatus::Completed) {
+            $this->notifyOwnersVisitCompleted($homeVisit, $resolvedActorId);
+        }
+
+        if ($homeVisit->staff_id !== null) {
+            $this->notifyAssignedStaff($homeVisit, $homeVisit->staff_id, $resolvedActorId);
         }
 
         return $homeVisit;
@@ -121,9 +133,11 @@ class HomeVisitRepository
         ?string $actorUserId = null,
         ?string $transactionDate = null,
     ): HomeVisit {
-        return DB::transaction(function () use ($homeVisit, $data, $serviceIds, $actorUserId, $transactionDate): HomeVisit {
-            $previousStatus = $homeVisit->status;
+        $resolvedActorId = $actorUserId ?? Auth::id();
+        $previousStatus = $homeVisit->status;
+        $previousStaffId = $homeVisit->staff_id;
 
+        $updated = DB::transaction(function () use ($homeVisit, $data, $serviceIds, $resolvedActorId, $transactionDate, $previousStatus): HomeVisit {
             $homeVisit->update($data);
 
             if ($serviceIds !== null) {
@@ -136,7 +150,7 @@ class HomeVisitRepository
             if ($newStatus === HomeVisitStatus::Completed) {
                 $this->createCompletedIncomeTransaction(
                     $homeVisit,
-                    $actorUserId ?? Auth::id(),
+                    $resolvedActorId,
                     $transactionDate
                 );
             } elseif ($previousStatus === HomeVisitStatus::Completed && $newStatus !== HomeVisitStatus::Completed) {
@@ -149,6 +163,16 @@ class HomeVisitRepository
 
             return $homeVisit;
         });
+
+        if ($previousStatus !== HomeVisitStatus::Completed && $updated->status === HomeVisitStatus::Completed) {
+            $this->notifyOwnersVisitCompleted($updated, $resolvedActorId);
+        }
+
+        if ($updated->staff_id !== null && $updated->staff_id !== $previousStaffId) {
+            $this->notifyAssignedStaff($updated, $updated->staff_id, $resolvedActorId);
+        }
+
+        return $updated;
     }
 
     /**
@@ -214,6 +238,51 @@ class HomeVisitRepository
                 'customer' => $homeVisit->customer?->name ?? '—',
             ]),
         ]);
+    }
+
+    /**
+     * Notify active, non-deleted owners (except the actor) when a home visit is completed.
+     */
+    private function notifyOwnersVisitCompleted(HomeVisit $homeVisit, ?string $actorUserId): void
+    {
+        $actorName = $actorUserId !== null
+            ? (User::query()->find($actorUserId)?->name ?? '—')
+            : '—';
+
+        $owners = User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', UserRole::Owner->value))
+            ->when(
+                $actorUserId !== null,
+                fn (Builder $query): Builder => $query->where('id', '!=', $actorUserId)
+            )
+            ->get();
+
+        if ($owners->isNotEmpty()) {
+            Notification::send(
+                $owners,
+                new HomeVisitCompletedNotification($homeVisit, $actorName, $this->calculateTotal($homeVisit))
+            );
+        }
+    }
+
+    /**
+     * Notify the assigned staff member if active, non-deleted, and not the actor.
+     */
+    private function notifyAssignedStaff(HomeVisit $homeVisit, string $staffId, ?string $actorUserId): void
+    {
+        if ($actorUserId !== null && $staffId === $actorUserId) {
+            return;
+        }
+
+        $assignee = User::query()
+            ->where('id', $staffId)
+            ->where('is_active', true)
+            ->first();
+
+        if ($assignee !== null) {
+            $assignee->notify(new HomeVisitAssignedNotification($homeVisit));
+        }
     }
 
     /**

@@ -238,7 +238,12 @@ class HomeVisitController extends Controller
             'staff_id.exists' => __('ui.home_visits.validation.staff_invalid'),
         ]);
 
-        $this->homeVisits->update($homeVisit, ['staff_id' => $validated['staff_id'] ?? null]);
+        $this->homeVisits->update(
+            $homeVisit,
+            ['staff_id' => $validated['staff_id'] ?? null],
+            null,
+            $request->user()?->id
+        );
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([

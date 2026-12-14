@@ -6,10 +6,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Service;
 use App\Repositories\ServiceRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages laboratory test services and pricing.
@@ -24,12 +26,37 @@ class ServiceController extends Controller
     ) {}
 
     /**
-     * Display a paginated list of services.
+     * Display a Yajra DataTable or AJAX dataset of services.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
+        if ($request->ajax()) {
+            $category = $request->string('category')->toString();
+            $status = $request->string('status')->toString();
+
+            $query = Service::query()
+                ->when($category !== '', fn ($q) => $q->where('category', $category))
+                ->when($status === 'active' || $status === 'inactive', fn ($q) => $q->where('is_active', $status === 'active'))
+                ->orderBy('category')
+                ->orderBy('name_en');
+
+            return DataTables::eloquent($query)
+                ->editColumn('code', fn (Service $service): string => $service->code ?? '—')
+                ->editColumn('price', fn (Service $service): string => number_format((float) $service->price, 2))
+                ->addColumn('show_url', fn (Service $service): string => route('services.show', $service))
+                ->addColumn('edit_url', fn (Service $service): string => route('services.edit', $service))
+                ->addColumn('destroy_url', fn (Service $service): string => route('services.destroy', $service))
+                ->toJson();
+        }
+
+        $categories = Service::query()
+            ->select('category')
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category');
+
         return view('dashboard.services.index', [
-            'services' => $this->services->paginate(),
+            'categories' => $categories,
         ]);
     }
 
@@ -60,7 +87,7 @@ class ServiceController extends Controller
 
         $this->services->create($validated);
 
-        return redirect()->route('services.index')->with('success', 'Service created successfully.');
+        return redirect()->route('services.index')->with('success', __('ui.services.created_success'));
     }
 
     /**
@@ -102,16 +129,22 @@ class ServiceController extends Controller
 
         $this->services->update($service, $validated);
 
-        return redirect()->route('services.index')->with('success', 'Service updated successfully.');
+        return redirect()->route('services.index')->with('success', __('ui.services.updated_success'));
     }
 
     /**
      * Delete the specified service.
      */
-    public function destroy(Service $service): RedirectResponse
+    public function destroy(Request $request, Service $service): RedirectResponse|JsonResponse
     {
         $this->services->delete($service);
 
-        return redirect()->route('services.index')->with('success', 'Service deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.services.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('services.index')->with('success', __('ui.services.deleted_success'));
     }
 }

@@ -235,6 +235,12 @@
                     }
                 });
             });
+
+            if (window.DarElTahalelPulse) {
+                window.DarElTahalelPulse.register('contact_messages', function () {
+                    table.ajax.reload(null, false);
+                });
+            }
         });
     </script>
 @endpush

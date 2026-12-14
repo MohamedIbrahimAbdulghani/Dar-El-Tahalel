@@ -209,6 +209,12 @@
                     }
                 });
             });
+
+            if (window.DarElTahalelPulse) {
+                window.DarElTahalelPulse.register('notifications', function () {
+                    window.location.reload();
+                });
+            }
         });
     </script>
 @endpush

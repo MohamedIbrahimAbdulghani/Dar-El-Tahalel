@@ -6,10 +6,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Repositories\SettingRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages laboratory key-value settings.
@@ -24,13 +26,23 @@ class SettingController extends Controller
     ) {}
 
     /**
-     * Display all laboratory settings.
+     * Display a Yajra DataTable or AJAX dataset of laboratory settings.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
-        return view('dashboard.settings.index', [
-            'settings' => $this->settings->paginate(),
-        ]);
+        if ($request->ajax()) {
+            $query = Setting::query()->orderBy('key');
+
+            return DataTables::eloquent($query)
+                ->editColumn('value', fn (Setting $s): string => $s->value ?? '—')
+                ->editColumn('updated_at', fn (Setting $s): string => $s->updated_at?->format('Y-m-d H:i') ?? '—')
+                ->addColumn('show_url', fn (Setting $s): string => route('settings.show', $s))
+                ->addColumn('edit_url', fn (Setting $s): string => route('settings.edit', $s))
+                ->addColumn('destroy_url', fn (Setting $s): string => route('settings.destroy', $s))
+                ->toJson();
+        }
+
+        return view('dashboard.settings.index');
     }
 
     /**
@@ -53,7 +65,7 @@ class SettingController extends Controller
 
         $this->settings->create($validated);
 
-        return redirect()->route('settings.index')->with('success', 'Setting created successfully.');
+        return redirect()->route('settings.index')->with('success', __('ui.settings.created_success'));
     }
 
     /**
@@ -88,16 +100,22 @@ class SettingController extends Controller
 
         $this->settings->update($setting, $validated);
 
-        return redirect()->route('settings.index')->with('success', 'Setting updated successfully.');
+        return redirect()->route('settings.index')->with('success', __('ui.settings.updated_success'));
     }
 
     /**
      * Delete the specified setting.
      */
-    public function destroy(Setting $setting): RedirectResponse
+    public function destroy(Request $request, Setting $setting): RedirectResponse|JsonResponse
     {
         $this->settings->delete($setting);
 
-        return redirect()->route('settings.index')->with('success', 'Setting deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.settings.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('settings.index')->with('success', __('ui.settings.deleted_success'));
     }
 }

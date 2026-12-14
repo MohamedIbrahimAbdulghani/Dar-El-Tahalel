@@ -324,6 +324,12 @@
                     $btn.prop('disabled', false);
                 });
             });
+
+            if (window.DarElTahalelPulse) {
+                window.DarElTahalelPulse.register('users', function () {
+                    table.ajax.reload(null, false);
+                });
+            }
         });
     </script>
 @endpush

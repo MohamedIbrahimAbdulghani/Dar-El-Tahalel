@@ -7,11 +7,13 @@ namespace App\Http\Controllers;
 use App\Enums\CampaignStatus;
 use App\Models\Campaign;
 use App\Repositories\CampaignRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 /**
  * Manages bulk customer message campaigns.
@@ -26,12 +28,31 @@ class CampaignController extends Controller
     ) {}
 
     /**
-     * Display a paginated list of campaigns.
+     * Display a Yajra DataTable or AJAX dataset of campaigns.
      */
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
+        if ($request->ajax()) {
+            $status = $request->string('status')->toString();
+
+            $query = Campaign::query()
+                ->with('creator')
+                ->when($status !== '', fn ($q) => $q->where('status', $status))
+                ->latest();
+
+            return DataTables::eloquent($query)
+                ->addColumn('status_value', fn (Campaign $c): string => $c->status?->value ?? 'draft')
+                ->addColumn('status_label', fn (Campaign $c): string => __('ui.campaigns.statuses.' . ($c->status?->value ?? 'draft')))
+                ->addColumn('creator_name', fn (Campaign $c): string => $c->creator?->name ?? '—')
+                ->editColumn('created_at', fn (Campaign $c): string => $c->created_at?->format('Y-m-d') ?? '—')
+                ->addColumn('show_url', fn (Campaign $c): string => route('campaigns.show', $c))
+                ->addColumn('edit_url', fn (Campaign $c): string => route('campaigns.edit', $c))
+                ->addColumn('destroy_url', fn (Campaign $c): string => route('campaigns.destroy', $c))
+                ->toJson();
+        }
+
         return view('dashboard.campaigns.index', [
-            'campaigns' => $this->campaigns->paginate(),
+            'statuses' => CampaignStatus::cases(),
         ]);
     }
 
@@ -68,7 +89,7 @@ class CampaignController extends Controller
 
         $this->campaigns->create($validated);
 
-        return redirect()->route('campaigns.index')->with('success', 'Campaign created successfully.');
+        return redirect()->route('campaigns.index')->with('success', __('ui.campaigns.created_success'));
     }
 
     /**
@@ -77,7 +98,7 @@ class CampaignController extends Controller
     public function show(Campaign $campaign): View
     {
         return view('dashboard.campaigns.show', [
-            'campaign' => $this->campaigns->findById($campaign->id) ?? $campaign,
+            'campaign' => $this->campaigns->findById($campaign->id) ?? $campaign->load('creator'),
         ]);
     }
 
@@ -110,16 +131,22 @@ class CampaignController extends Controller
 
         $this->campaigns->update($campaign, $validated);
 
-        return redirect()->route('campaigns.index')->with('success', 'Campaign updated successfully.');
+        return redirect()->route('campaigns.index')->with('success', __('ui.campaigns.updated_success'));
     }
 
     /**
      * Delete the specified campaign.
      */
-    public function destroy(Campaign $campaign): RedirectResponse
+    public function destroy(Request $request, Campaign $campaign): RedirectResponse|JsonResponse
     {
         $this->campaigns->delete($campaign);
 
-        return redirect()->route('campaigns.index')->with('success', 'Campaign deleted successfully.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => __('ui.campaigns.deleted_success'),
+            ]);
+        }
+
+        return redirect()->route('campaigns.index')->with('success', __('ui.campaigns.deleted_success'));
     }
 }

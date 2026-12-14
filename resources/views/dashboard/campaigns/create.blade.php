@@ -1,21 +1,28 @@
-﻿@extends('layouts.dashboard')
+@extends('layouts.dashboard')
 
-@section('title', __('ui.sidebar.campaigns'))
-@section('page_title', __('ui.sidebar.campaigns') . ' — ' . __('ui.crud.create'))
+@section('title', __('ui.campaigns.create_title'))
+@section('page_title', __('ui.campaigns.create_title'))
 
 @section('content')
-<div class="lab-card lab-card-dome">
+@php $isRtl = app()->getLocale() === 'ar'; @endphp
+<div class="lab-card lab-card-dome mb-4">
     <div class="lab-dome-bar"></div>
     <div class="p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div>
-            <h2 class="h5 fw-bold mb-1">{{ __('ui.sidebar.campaigns') }}</h2>
-            <span class="badge-lab-blue">{{ __('ui.crud.create') }}</span>
-        </div>
-        @if ('create' !== 'index')
-            <a href="{{ route('campaigns.index') }}" class="btn btn-sm btn-lab-outline">
-                {{ __('ui.crud.back_to_list') }}
-            </a>
-        @endif
+        <h2 class="h5 fw-bold mb-0">{{ __('ui.campaigns.create_title') }}</h2>
+        <a href="{{ route('campaigns.index') }}" class="btn btn-sm btn-lab-outline"><i class="fa-solid fa-arrow-{{ $isRtl ? 'right' : 'left' }} me-1"></i>{{ __('ui.crud.back_to_list') }}</a>
     </div>
+</div>
+<div class="lab-card p-4">
+    <form method="POST" action="{{ route('campaigns.store') }}">
+        @csrf
+        <div class="row g-3">
+            <div class="col-md-6"><label for="title" class="form-label fw-semibold">{{ __('ui.campaigns.campaign_title') }} <span class="text-danger">*</span></label><input type="text" id="title" name="title" value="{{ old('title') }}" class="form-control" required></div>
+            <div class="col-md-3"><label for="audience_type" class="form-label fw-semibold">{{ __('ui.campaigns.audience_type') }} <span class="text-danger">*</span></label><select id="audience_type" name="audience_type" class="form-select" required>@foreach (['all_customers', 'recent_visitors', 'home_visit_customers'] as $aud)<option value="{{ $aud }}" @selected(old('audience_type') === $aud)>{{ $aud }}</option>@endforeach</select></div>
+            <div class="col-md-3"><label for="status" class="form-label fw-semibold">{{ __('ui.home_visits.status') }} <span class="text-danger">*</span></label><select id="status" name="status" class="form-select" required>@foreach ($statuses as $s)<option value="{{ $s->value }}" @selected(old('status', 'draft') === $s->value)>{{ __('ui.campaigns.statuses.' . $s->value) }}</option>@endforeach</select></div>
+            <div class="col-12"><label for="message" class="form-label fw-semibold">{{ __('ui.campaigns.message') }} <span class="text-danger">*</span></label><textarea id="message" name="message" rows="4" class="form-control" required>{{ old('message') }}</textarea></div>
+            <div class="col-md-4"><label for="recipients_count" class="form-label fw-semibold">{{ __('ui.campaigns.recipients') }}</label><input type="number" min="0" id="recipients_count" name="recipients_count" value="{{ old('recipients_count', 0) }}" class="form-control"></div>
+        </div>
+        <div class="mt-4 d-flex gap-2"><button type="submit" class="btn btn-lab-primary"><i class="fa-solid fa-floppy-disk me-1"></i>{{ __('ui.crud.save') }}</button><a href="{{ route('campaigns.index') }}" class="btn btn-lab-outline">{{ __('ui.crud.cancel') }}</a></div>
+    </form>
 </div>
 @endsection

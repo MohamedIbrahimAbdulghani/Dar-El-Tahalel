@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Notifications\ExpiringSoonNotification;
+use App\Notifications\HomeVisitAssignedNotification;
+use App\Notifications\HomeVisitCompletedNotification;
 use App\Notifications\LowStockNotification;
 use App\Notifications\NewContactMessageNotification;
 use App\Notifications\NewHomeVisitNotification;
@@ -184,13 +186,15 @@ class NotificationController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function present(DatabaseNotification $notification): array
+    public function present(DatabaseNotification $notification): array
     {
         $data = is_array($notification->data) ? $notification->data : [];
         $typeKey = $this->resolveTypeKey($notification, $data);
 
         [$icon, $colorClass] = match ($typeKey) {
             'new_booking' => ['fa-house-medical', 'text-brand-blue'],
+            'home_visit_completed' => ['fa-circle-check', 'text-brand-green'],
+            'home_visit_assigned' => ['fa-user-check', 'text-brand-blue'],
             'new_contact_message' => ['fa-envelope-open-text', 'text-brand-green'],
             'low_stock' => ['fa-triangle-exclamation', 'text-warning'],
             'expiring_soon' => ['fa-hourglass-half', 'text-danger'],
@@ -212,6 +216,7 @@ class NotificationController extends Controller
             'is_read' => $notification->read(),
             'relative_time' => $notification->created_at?->diffForHumans() ?? '—',
             'formatted_time' => $notification->created_at?->format('Y-m-d H:i') ?? '—',
+            'created_at_iso' => $notification->created_at?->toIso8601String(),
         ];
     }
 
@@ -228,6 +233,8 @@ class NotificationController extends Controller
 
         return match ($notification->type) {
             NewHomeVisitNotification::class => 'new_booking',
+            HomeVisitCompletedNotification::class => 'home_visit_completed',
+            HomeVisitAssignedNotification::class => 'home_visit_assigned',
             NewContactMessageNotification::class => 'new_contact_message',
             LowStockNotification::class => 'low_stock',
             ExpiringSoonNotification::class => 'expiring_soon',
@@ -249,6 +256,26 @@ class NotificationController extends Controller
                 __('ui.notifications.new_booking_message', [
                     'customer' => (string) ($data['customer_name'] ?? '—'),
                     'date' => (string) ($data['scheduled_at'] ?? '—'),
+                ]),
+            ],
+            'home_visit_completed' => [
+                __('ui.notifications.home_visit_completed_title'),
+                __('ui.notifications.home_visit_completed_message', [
+                    'user' => (string) ($data['completed_by_name'] ?? '—'),
+                    'customer' => (string) ($data['customer_name'] ?? '—'),
+                    'date' => (string) ($data['scheduled_at'] ?? '—'),
+                    'amount' => (string) ($data['total_amount'] ?? '0.00'),
+                ]),
+            ],
+            'home_visit_assigned' => [
+                __('ui.notifications.home_visit_assigned_title'),
+                __('ui.notifications.home_visit_assigned_message', [
+                    'customer' => (string) ($data['customer_name'] ?? '—'),
+                    'phone' => (string) ($data['customer_phone'] ?? '—'),
+                    'address' => (string) ($data['address'] ?? '—'),
+                    'date' => (string) ($data['scheduled_at'] ?? '—'),
+                    'tests' => $this->formatServicesList($data['services'] ?? []),
+                    'notes' => filled($data['notes'] ?? null) ? (string) $data['notes'] : __('ui.home_visits.no_notes'),
                 ]),
             ],
             'new_contact_message' => [
@@ -277,5 +304,33 @@ class NotificationController extends Controller
                 (string) ($data['message'] ?? ''),
             ],
         };
+    }
+
+    /**
+     * Format stored service items into a localized comma-separated test list.
+     *
+     * @param mixed $services
+     */
+    private function formatServicesList(mixed $services): string
+    {
+        if (! is_array($services) || $services === []) {
+            return '—';
+        }
+
+        $isRtl = app()->getLocale() === 'ar';
+
+        $names = array_filter(array_map(function ($service) use ($isRtl): ?string {
+            if (! is_array($service)) {
+                return null;
+            }
+
+            $name = $isRtl
+                ? ($service['name_ar'] ?? $service['name_en'] ?? null)
+                : ($service['name_en'] ?? $service['name_ar'] ?? null);
+
+            return is_string($name) && $name !== '' ? $name : null;
+        }, $services));
+
+        return $names !== [] ? implode(', ', $names) : '—';
     }
 }
