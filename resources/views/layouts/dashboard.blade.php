@@ -28,7 +28,7 @@
     @endif
 
     <link href="{{ asset('vendor/fontawesome/css/all.min.css') }}" rel="stylesheet">
-    @if (session('success') || session('error'))
+    @if (session('success') || session('error') || session('warning'))
         <link href="{{ asset('vendor/toastr/toastr.min.css') }}" rel="stylesheet">
     @endif
     <link href="{{ asset('css/theme.css') }}" rel="stylesheet">
@@ -239,7 +239,7 @@
     <script src="{{ asset('vendor/bootstrap/js/bootstrap.bundle.min.js') }}" defer></script>
     <script src="{{ asset('js/theme.js') }}" defer></script>
 
-    @if (session('success') || session('error'))
+    @if (session('success') || session('error') || session('warning'))
         <script src="{{ asset('vendor/jquery/jquery-3.7.1.min.js') }}" defer></script>
         <script src="{{ asset('vendor/toastr/toastr.min.js') }}" defer></script>
         <script>
@@ -247,6 +247,9 @@
                 if (typeof toastr !== 'undefined') {
                     @if (session('success'))
                         toastr.success(@json(session('success')));
+                    @endif
+                    @if (session('warning'))
+                        toastr.warning(@json(session('warning')));
                     @endif
                     @if (session('error'))
                         toastr.error(@json(session('error')));

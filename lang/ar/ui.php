@@ -387,6 +387,8 @@ return [
         'status_updated_success' => 'تم تحديث حالة الحجز بنجاح.',
         'staff_assigned_success' => 'تم تحديث تعيين الموظف بنجاح.',
         'deleted_success' => 'تم حذف الحجز بنجاح.',
+        'zero_total_warning' => 'تم إكمال الحجز بإجمالي صفر، لذلك لم يتم إنشاء معاملة دخل.',
+        'auto_income_description' => 'دخل تلقائي لزيارة منزلية مكتملة رقم #:id (:customer)',
         'action_error' => 'تعذر إتمام العملية. يرجى المحاولة مرة أخرى.',
         'validation_summary' => 'يرجى تصحيح الأخطاء الموضحة أدناه.',
         'search_placeholder' => 'بحث بالعميل، الهاتف، العنوان، الموظف...',

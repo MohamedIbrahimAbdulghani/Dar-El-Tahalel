@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\HomeVisitStatus;
+use App\Enums\UserRole;
 use App\Http\Requests\StoreHomeVisitRequest;
 use App\Http\Requests\UpdateHomeVisitRequest;
 use App\Models\HomeVisit;
@@ -113,11 +114,17 @@ class HomeVisitController extends Controller
         $serviceIds = $validated['service_ids'];
         unset($validated['service_ids']);
 
-        $this->homeVisits->create($validated, $serviceIds);
+        $visit = $this->homeVisits->create($validated, $serviceIds, $request->user()?->id);
 
-        return redirect()
+        $redirect = redirect()
             ->route('home-visits.index')
             ->with('success', __('ui.home_visits.created_success'));
+
+        if ($visit->status === HomeVisitStatus::Completed && $this->homeVisits->calculateTotal($visit) <= 0) {
+            $redirect->with('warning', __('ui.home_visits.zero_total_warning'));
+        }
+
+        return $redirect;
     }
 
     /**
@@ -156,14 +163,29 @@ class HomeVisitController extends Controller
     public function update(UpdateHomeVisitRequest $request, HomeVisit $homeVisit): RedirectResponse
     {
         $validated = $request->validated();
+
+        if (
+            $homeVisit->status === HomeVisitStatus::Completed
+            && $validated['status'] !== HomeVisitStatus::Completed->value
+            && ! ($request->user()?->hasRole(UserRole::Owner->value) ?? false)
+        ) {
+            abort(403);
+        }
+
         $serviceIds = $validated['service_ids'] ?? null;
         unset($validated['service_ids']);
 
-        $this->homeVisits->update($homeVisit, $validated, $serviceIds);
+        $updated = $this->homeVisits->update($homeVisit, $validated, $serviceIds, $request->user()?->id);
 
-        return redirect()
+        $redirect = redirect()
             ->route('home-visits.index')
             ->with('success', __('ui.home_visits.updated_success'));
+
+        if ($updated->status === HomeVisitStatus::Completed && $this->homeVisits->calculateTotal($updated) <= 0) {
+            $redirect->with('warning', __('ui.home_visits.zero_total_warning'));
+        }
+
+        return $redirect;
     }
 
     /**
@@ -177,16 +199,31 @@ class HomeVisitController extends Controller
             'status.required' => __('ui.home_visits.validation.status_required'),
         ]);
 
-        $this->homeVisits->update($homeVisit, ['status' => $validated['status']]);
+        if (
+            $homeVisit->status === HomeVisitStatus::Completed
+            && $validated['status'] !== HomeVisitStatus::Completed->value
+            && ! ($request->user()?->hasRole(UserRole::Owner->value) ?? false)
+        ) {
+            abort(403);
+        }
+
+        $updated = $this->homeVisits->update($homeVisit, ['status' => $validated['status']], null, $request->user()?->id);
+        $zeroTotal = $updated->status === HomeVisitStatus::Completed && $this->homeVisits->calculateTotal($updated) <= 0;
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'message' => __('ui.home_visits.status_updated_success'),
-                'status' => $homeVisit->fresh()->status?->value,
+                'warning' => $zeroTotal ? __('ui.home_visits.zero_total_warning') : null,
+                'status' => $updated->status?->value,
             ]);
         }
 
-        return back()->with('success', __('ui.home_visits.status_updated_success'));
+        $redirect = back()->with('success', __('ui.home_visits.status_updated_success'));
+        if ($zeroTotal) {
+            $redirect->with('warning', __('ui.home_visits.zero_total_warning'));
+        }
+
+        return $redirect;
     }
 
     /**

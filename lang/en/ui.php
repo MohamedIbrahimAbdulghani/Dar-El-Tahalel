@@ -387,6 +387,8 @@ return [
         'status_updated_success' => 'Booking status updated successfully.',
         'staff_assigned_success' => 'Staff assignment updated successfully.',
         'deleted_success' => 'Home visit booking deleted successfully.',
+        'zero_total_warning' => 'Booking completed with zero total, so no income transaction was created.',
+        'auto_income_description' => 'Auto income for completed home visit #:id (:customer)',
         'action_error' => 'Unable to complete the action. Please try again.',
         'validation_summary' => 'Please fix the highlighted errors below.',
         'search_placeholder' => 'Search customer, phone, address, staff...',

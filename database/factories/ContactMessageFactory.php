@@ -21,11 +21,19 @@ class ContactMessageFactory extends Factory
      */
     public function definition(): array
     {
+        $prefix = fake()->randomElement(['010', '011', '012', '015']);
+
         return [
-            'name' => fake()->name(),
-            'phone' => fake()->numerify('010########'),
+            'name' => fake()->randomElement(['أحمد سعيد', 'منى عبدالحميد', 'هشام فؤاد', 'ريم مصطفى', 'ياسر كمال', 'نهى صلاح']),
+            'phone' => fake()->numerify($prefix . '########'),
             'email' => fake()->optional()->safeEmail(),
-            'message' => fake()->paragraph(),
+            'message' => fake()->randomElement([
+                'هل تتوفر خدمة سحب العينات المنزلية صباحاً في ديرب نجم؟',
+                'أرغب في الاستفسار عن سعر تحليل صورة الدم الكاملة ووظائف الكبد.',
+                'متى تظهر نتائج تحليل السكر التراكمي؟',
+                'هل يوجد باقة تحاليل شاملة لكبار السن؟',
+                'نحتاج زيارة منزلية غداً الساعة العاشرة صباحاً لوالدتي.',
+            ]),
             'is_read' => false,
         ];
     }
